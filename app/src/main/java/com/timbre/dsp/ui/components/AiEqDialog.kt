@@ -28,14 +28,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,8 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.timbre.dsp.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,12 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.timbre.dsp.R
 import com.timbre.dsp.audio.AiEqAssistant
-import com.timbre.dsp.data.AiPreferences
 import com.timbre.dsp.data.AiPreferencesRepository
 import com.timbre.dsp.data.api.AiClient
 import com.timbre.dsp.data.api.AiEqResponse
@@ -67,9 +65,11 @@ import com.timbre.dsp.model.DSPSettings
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AiEqDialog(
     currentSettings: DSPSettings,
+    initialPrompt: String = "",
     onDismiss: () -> Unit,
     onApplySettings: (DSPSettings) -> Unit
 ) {
@@ -78,7 +78,7 @@ fun AiEqDialog(
 
     var aiPrefs by remember { mutableStateOf(AiPreferencesRepository.load(context)) }
     var showConfig by remember { mutableStateOf(aiPrefs.apiKey.isBlank() && aiPrefs.provider != AiProvider.OLLAMA) }
-    var prompt by remember { mutableStateOf("") }
+    var prompt by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var aiResult by remember { mutableStateOf<AiEqResponse?>(null) }
@@ -114,7 +114,7 @@ fun AiEqDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "AI Audio Assistant",
+                    text = stringResource(R.string.ai_dialog_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -134,30 +134,29 @@ fun AiEqDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // AI Settings Collapse Panel
                 AnimatedVisibility(visible = showConfig) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "AI Provider Configuration",
+                                text = stringResource(R.string.ai_dialog_provider_label),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
 
-                            // Provider Selector
                             Box {
                                 OutlinedButton(
                                     onClick = { providerMenuExpanded = true },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -172,7 +171,7 @@ fun AiEqDialog(
                                     expanded = providerMenuExpanded,
                                     onDismissRequest = { providerMenuExpanded = false }
                                 ) {
-                                    AiProvider.values().forEach { provider ->
+                                    AiProvider.entries.forEach { provider ->
                                         DropdownMenuItem(
                                             text = { Text(provider.displayName) },
                                             onClick = {
@@ -188,13 +187,13 @@ fun AiEqDialog(
                                 }
                             }
 
-                            // Model Selector
                             val models = AiClient.getAvailableModels(aiPrefs.provider)
                             if (models.isNotEmpty()) {
                                 Box {
                                     OutlinedButton(
                                         onClick = { modelMenuExpanded = true },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -215,7 +214,11 @@ fun AiEqDialog(
                                                     Column {
                                                         Text(opt.displayName, fontWeight = FontWeight.Medium)
                                                         if (opt.description.isNotBlank()) {
-                                                            Text(opt.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                            Text(
+                                                                opt.description,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
                                                         }
                                                     }
                                                 },
@@ -230,7 +233,6 @@ fun AiEqDialog(
                                 }
                             }
 
-                            // API Key / Server URL
                             if (aiPrefs.provider == AiProvider.OLLAMA) {
                                 OutlinedTextField(
                                     value = aiPrefs.serverUrl,
@@ -240,9 +242,10 @@ fun AiEqDialog(
                                     },
                                     label = { Text(stringResource(R.string.ai_dialog_ollama_url)) },
                                     modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
                                     singleLine = true
                                 )
-                            } else {
+                            } else if (aiPrefs.provider != AiProvider.NONE) {
                                 OutlinedTextField(
                                     value = aiPrefs.apiKey,
                                     onValueChange = {
@@ -253,6 +256,7 @@ fun AiEqDialog(
                                     leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
                                     visualTransformation = PasswordVisualTransformation(),
                                     modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
                                     singleLine = true
                                 )
                             }
@@ -265,7 +269,6 @@ fun AiEqDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
 
-                // Quick Prompt Chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -277,47 +280,48 @@ fun AiEqDialog(
                             onClick = { prompt = qp },
                             label = { Text(qp, style = MaterialTheme.typography.labelSmall) },
                             colors = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                             )
                         )
                     }
                 }
 
-                // Custom Prompt Input
                 OutlinedTextField(
                     value = prompt,
-                    onValueChange = { prompt = it },
+                    onValueChange = {
+                        prompt = it
+                        if (aiResult != null) aiResult = null
+                    },
                     label = { Text(stringResource(R.string.ai_dialog_acoustic_prompt)) },
                     placeholder = { Text(stringResource(R.string.ai_dialog_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
                     minLines = 2,
                     maxLines = 4
                 )
 
-                // Error Banner
                 if (errorMessage != null) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = errorMessage ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                // AI Result Preview Card
                 if (aiResult != null) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -366,8 +370,8 @@ fun AiEqDialog(
                             errorMessage = "Please enter an acoustic description or select a preset prompt."
                             return@Button
                         }
-                        if (aiPrefs.apiKey.isBlank() && aiPrefs.provider != AiProvider.OLLAMA) {
-                            errorMessage = "Please enter your ${aiPrefs.provider.displayName} API Key in Settings."
+                        if (aiPrefs.apiKey.isBlank() && aiPrefs.provider != AiProvider.OLLAMA && aiPrefs.provider != AiProvider.NONE) {
+                            errorMessage = "Please enter your ${aiPrefs.provider.displayName} API Key above."
                             showConfig = true
                             return@Button
                         }
@@ -394,9 +398,8 @@ fun AiEqDialog(
                     enabled = !isLoading
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))

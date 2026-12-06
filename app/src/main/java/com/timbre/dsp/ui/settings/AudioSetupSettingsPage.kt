@@ -4,10 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -39,14 +38,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.timbre.dsp.R
 import com.timbre.dsp.model.PermissionStatus
 import com.timbre.dsp.permission.PermissionManager
-import com.timbre.dsp.ui.magisk.MagiskInstallerDialog
 import dev.chrisbanes.haze.HazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,21 +58,15 @@ fun AudioSetupSettingsPage(
     permissionStatus: PermissionStatus,
     onRequestShizuku: () -> Unit,
     onGrantDumpShizuku: () -> Unit,
-    onGrantDumpRoot: () -> Unit,
+    onOpenShizukuOrStore: () -> Unit,
+    onRequestVisualizerPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onRequestBatteryOptimization: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onBack: () -> Unit,
     hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
-    var showMagiskDialog by remember { mutableStateOf(false) }
-
-    if (showMagiskDialog) {
-        MagiskInstallerDialog(
-            isRootAvailable = permissionStatus.hasRootPermission || permissionStatus.isRootAvailable,
-            onDismiss = { showMagiskDialog = false }
-        )
-    }
+    val resources = LocalResources.current
 
     Column(
         modifier = Modifier
@@ -106,29 +95,93 @@ fun AudioSetupSettingsPage(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 1. Shizuku Service Card
+        // 1. Live Spectrum Visualizer Permission Card (RECORD_AUDIO)
+        PermissionCard(
+            title = stringResource(R.string.perm_visualizer_title),
+            subtitle = if (permissionStatus.hasRecordAudioPermission) {
+                stringResource(R.string.perm_visualizer_granted)
+            } else {
+                stringResource(R.string.perm_visualizer_desc)
+            },
+            isGranted = permissionStatus.hasRecordAudioPermission,
+            icon = Icons.Default.GraphicEq,
+            hazeState = hazeState
+        ) {
+            Button(
+                onClick = onRequestVisualizerPermission,
+                enabled = !permissionStatus.hasRecordAudioPermission,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    if (permissionStatus.hasRecordAudioPermission) {
+                        stringResource(R.string.status_granted)
+                    } else {
+                        stringResource(R.string.visualizer_grant_access)
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 2. Shizuku Enhanced Mode Card
+        val shizukuSubtitle = when {
+            permissionStatus.hasShizukuPermission -> stringResource(R.string.perm_shizuku_connected)
+            permissionStatus.isShizukuRunning -> stringResource(R.string.perm_shizuku_desc)
+            permissionStatus.isShizukuInstalled -> stringResource(R.string.perm_shizuku_not_running)
+            else -> stringResource(R.string.perm_shizuku_not_installed)
+        }
         PermissionCard(
             title = stringResource(R.string.perm_shizuku_title),
-            subtitle = if (permissionStatus.hasShizukuPermission) stringResource(R.string.status_granted)
-            else stringResource(R.string.perm_shizuku_desc),
+            subtitle = shizukuSubtitle,
             isGranted = permissionStatus.hasShizukuPermission,
             icon = Icons.Default.Security,
             hazeState = hazeState
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!permissionStatus.hasShizukuPermission) {
-                    Button(
-                        onClick = onRequestShizuku,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(stringResource(R.string.btn_grant_permission))
+                when {
+                    !permissionStatus.isShizukuRunning -> {
+                        OutlinedButton(
+                            onClick = onOpenShizukuOrStore,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                if (permissionStatus.isShizukuInstalled) {
+                                    stringResource(R.string.btn_open_shizuku)
+                                } else {
+                                    stringResource(R.string.btn_get_shizuku)
+                                }
+                            )
+                        }
                     }
-                } else if (!permissionStatus.hasDumpPermission) {
-                    Button(
-                        onClick = onGrantDumpShizuku,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(stringResource(R.string.btn_grant_dump))
+                    !permissionStatus.hasShizukuPermission -> {
+                        Button(
+                            onClick = onRequestShizuku,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(stringResource(R.string.btn_grant_permission))
+                        }
+                    }
+                    !permissionStatus.hasDumpPermission -> {
+                        Button(
+                            onClick = onGrantDumpShizuku,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(stringResource(R.string.btn_grant_dump))
+                        }
+                    }
+                    else -> {
+                        OutlinedButton(
+                            onClick = onOpenShizukuOrStore,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(stringResource(R.string.status_granted))
+                        }
                     }
                 }
             }
@@ -136,40 +189,14 @@ fun AudioSetupSettingsPage(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 2. Magisk / Root Hook Card
-        PermissionCard(
-            title = stringResource(R.string.perm_root_title),
-            subtitle = if (permissionStatus.hasRootPermission) stringResource(R.string.status_active)
-            else stringResource(R.string.perm_root_desc),
-            isGranted = permissionStatus.hasRootPermission,
-            icon = Icons.Default.FlashOn,
-            hazeState = hazeState
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (permissionStatus.isRootAvailable && !permissionStatus.hasDumpPermission) {
-                    Button(
-                        onClick = onGrantDumpRoot,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(stringResource(R.string.btn_grant_dump_su))
-                    }
-                }
-                OutlinedButton(
-                    onClick = { showMagiskDialog = true },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(stringResource(R.string.btn_install_module))
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 3. Notification Access Card
+        // 3. Notification Listener Access Card
         PermissionCard(
             title = stringResource(R.string.perm_notif_title),
-            subtitle = if (permissionStatus.hasNotificationAccess) "Notification listener active for media session detection"
-            else stringResource(R.string.perm_notif_desc),
+            subtitle = if (permissionStatus.hasNotificationAccess) {
+                stringResource(R.string.perm_notif_granted)
+            } else {
+                stringResource(R.string.perm_notif_desc)
+            },
             isGranted = permissionStatus.hasNotificationAccess,
             icon = Icons.Default.Notifications,
             hazeState = hazeState
@@ -177,7 +204,8 @@ fun AudioSetupSettingsPage(
             Button(
                 onClick = onOpenNotificationSettings,
                 enabled = !permissionStatus.hasNotificationAccess,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
             ) {
                 Text(if (permissionStatus.hasNotificationAccess) stringResource(R.string.status_enabled) else stringResource(R.string.btn_open_settings))
             }
@@ -185,33 +213,37 @@ fun AudioSetupSettingsPage(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 4. Battery Optimization Whitelist Card
+        // 4. Background Battery Settings Card (Play Store compliant)
         PermissionCard(
             title = stringResource(R.string.perm_battery_title),
-            subtitle = if (permissionStatus.isBatteryOptimizationIgnored) "Battery optimization disabled for seamless background DSP"
-            else stringResource(R.string.perm_battery_desc),
+            subtitle = if (permissionStatus.isBatteryOptimizationIgnored) {
+                stringResource(R.string.perm_battery_granted)
+            } else {
+                stringResource(R.string.perm_battery_desc)
+            },
             isGranted = permissionStatus.isBatteryOptimizationIgnored,
             icon = Icons.Default.BatteryChargingFull,
             hazeState = hazeState
         ) {
             Button(
-                onClick = onRequestBatteryOptimization,
+                onClick = onOpenBatterySettings,
                 enabled = !permissionStatus.isBatteryOptimizationIgnored,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (permissionStatus.isBatteryOptimizationIgnored) stringResource(R.string.status_ignored) else stringResource(R.string.btn_disable_optimization))
+                Text(if (permissionStatus.isBatteryOptimizationIgnored) stringResource(R.string.status_ignored) else stringResource(R.string.btn_battery_settings))
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 5. Manual ADB Fallback Card
+        // 5. Optional ADB Fallback Card
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.adb_command_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.adb_command_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -219,14 +251,16 @@ fun AudioSetupSettingsPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -239,9 +273,9 @@ fun AudioSetupSettingsPage(
                         IconButton(onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("ADB Command", PermissionManager.ADB_DUMP_COMMAND))
-                            Toast.makeText(context, context.getString(R.string.toast_copied_clipboard), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.toast_copied_clipboard), Toast.LENGTH_SHORT).show()
                         }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy")
+                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.btn_copy_clipboard))
                         }
                     }
                 }
@@ -250,47 +284,49 @@ fun AudioSetupSettingsPage(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 6. OEM / Samsung Diagnostics Card
+        // 6. OEM / Samsung Audio Diagnostics Card
         val isSamsung = android.os.Build.MANUFACTURER.contains("samsung", ignoreCase = true)
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isSamsung) "Samsung SoundAlive & Dolby Atmos" else "OEM Audio Effects Diagnostics",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (isSamsung)
+                    text = if (isSamsung) {
                         "Samsung One UI includes built-in Dolby Atmos and SoundAlive which apply post-processing. For pure, bit-accurate EQ curves, set Dolby Atmos to Auto or Off in Samsung Sound Settings."
-                    else
-                        "System audio enhancements (e.g. Dirac, Dolby Atmos) may alter output dynamics before Timbre DSP. You can configure them in Sound Settings.",
+                    } else {
+                        "System audio enhancements (e.g. Dirac, Dolby Atmos) may alter output dynamics before Timbre DSP. You can configure them in Sound Settings."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
                         try {
-                            val intent = Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).apply {
+                            val intent = Intent(Settings.ACTION_SOUND_SETTINGS).apply {
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
                             }
                             context.startActivity(intent)
-                        } catch (e: Exception) {
-                            Toast.makeText(context, context.getString(R.string.toast_could_not_open_sound_settings), Toast.LENGTH_SHORT).show()
+                        } catch (_: Exception) {
+                            Toast.makeText(context, resources.getString(R.string.toast_could_not_open_sound_settings), Toast.LENGTH_SHORT).show()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(stringResource(R.string.btn_open_sound_settings))
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(100.dp))
+        Spacer(modifier = Modifier.height(112.dp))
     }
 }

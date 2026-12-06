@@ -40,7 +40,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,10 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timbre.dsp.R
 import com.timbre.dsp.data.api.UpdateChecker
@@ -85,18 +84,19 @@ fun SettingsScreen(
     onSetDynamicColor: (Boolean) -> Unit,
     onSetSeedColor: (Long) -> Unit,
     onSetRoutingMode: (RoutingMode) -> Unit,
+    onSetGlobalMix: (Boolean) -> Unit,
     onToggleLimiter: (Boolean) -> Unit,
     onToggleVisualizer: (Boolean) -> Unit,
     onRequestShizuku: () -> Unit,
     onGrantDumpShizuku: () -> Unit,
-    onGrantDumpRoot: () -> Unit,
+    onOpenShizukuOrStore: () -> Unit,
+    onRequestVisualizerPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onRequestBatteryOptimization: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onStartSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit,
     onExportBackup: (Uri) -> Boolean,
     onImportBackup: (Uri) -> Boolean,
-    onRefresh: () -> Unit,
     hazeState: HazeState? = null
 ) {
     var currentSubScreen by rememberSaveable { mutableStateOf(SettingsSubScreen.MAIN) }
@@ -109,14 +109,18 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 840.dp)
+                .fillMaxSize()
+        ) {
             AnimatedContent(
                 targetState = currentSubScreen,
                 transitionSpec = {
                     if (targetState == SettingsSubScreen.MAIN) {
-                        (slideInHorizontally { -it } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
+                        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
                     } else {
-                        (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it } + fadeOut())
+                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
                     }
                 },
                 label = "settings_subscreen_nav"
@@ -124,8 +128,6 @@ fun SettingsScreen(
                 when (screen) {
                     SettingsSubScreen.MAIN -> {
                         SettingsOverviewScreen(
-                            themeSettings = themeSettings,
-                            permissionStatus = permissionStatus,
                             onNavigate = { currentSubScreen = it },
                             hazeState = hazeState
                         )
@@ -145,9 +147,10 @@ fun SettingsScreen(
                             permissionStatus = permissionStatus,
                             onRequestShizuku = onRequestShizuku,
                             onGrantDumpShizuku = onGrantDumpShizuku,
-                            onGrantDumpRoot = onGrantDumpRoot,
+                            onOpenShizukuOrStore = onOpenShizukuOrStore,
+                            onRequestVisualizerPermission = onRequestVisualizerPermission,
                             onOpenNotificationSettings = onOpenNotificationSettings,
-                            onRequestBatteryOptimization = onRequestBatteryOptimization,
+                            onOpenBatterySettings = onOpenBatterySettings,
                             onBack = { currentSubScreen = SettingsSubScreen.MAIN },
                             hazeState = hazeState
                         )
@@ -156,6 +159,7 @@ fun SettingsScreen(
                         DspEngineSettingsPage(
                             settings = settings,
                             onSetRoutingMode = onSetRoutingMode,
+                            onSetGlobalMix = onSetGlobalMix,
                             onToggleLimiter = onToggleLimiter,
                             onToggleVisualizer = onToggleVisualizer,
                             onBack = { currentSubScreen = SettingsSubScreen.MAIN },
@@ -188,8 +192,6 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsOverviewScreen(
-    themeSettings: ThemeSettings,
-    permissionStatus: PermissionStatus,
     onNavigate: (SettingsSubScreen) -> Unit,
     hazeState: HazeState? = null
 ) {
@@ -199,9 +201,8 @@ private fun SettingsOverviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Screen Header
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(vertical = 8.dp)
@@ -229,7 +230,6 @@ private fun SettingsOverviewScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Group 1: Appearance & Theme
         SettingsGroup(hazeState = hazeState) {
             SettingsNavigationTile(
                 icon = Icons.Default.Palette,
@@ -241,7 +241,6 @@ private fun SettingsOverviewScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Group 2: Audio & DSP Engine
         SettingsGroup(hazeState = hazeState) {
             SettingsNavigationTile(
                 icon = Icons.Default.Security,
@@ -263,7 +262,6 @@ private fun SettingsOverviewScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Group 3: Sleep Timer & Backup Suite
         SettingsGroup(hazeState = hazeState) {
             SettingsNavigationTile(
                 icon = Icons.Default.Backup,
@@ -275,7 +273,6 @@ private fun SettingsOverviewScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Group 4: App Info & Updates
         SettingsGroup(hazeState = hazeState) {
             SettingsNavigationTile(
                 icon = Icons.Default.Info,
@@ -285,7 +282,7 @@ private fun SettingsOverviewScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(96.dp))
+        Spacer(modifier = Modifier.height(112.dp))
     }
 }
 
@@ -310,20 +307,20 @@ fun SettingsNavigationTile(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -346,8 +343,8 @@ fun SettingsNavigationTile(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(20.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -359,9 +356,9 @@ fun SettingsCard(
     content: @Composable () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -384,24 +381,26 @@ fun SettingsSwitchRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp)
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f, fill = false)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -419,17 +418,22 @@ fun PermissionCard(
     actionContent: @Composable () -> Unit
 ) {
     SettingsCard(hazeState = hazeState) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodySmall,

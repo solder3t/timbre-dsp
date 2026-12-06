@@ -23,9 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.timbre.dsp.ui.components.TimbreSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -189,10 +189,10 @@ fun HearingTestWizard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(stringResource(R.string.hearing_tone_level), style = MaterialTheme.typography.bodySmall)
-                    Text(String.format("%.1f dB", currentVolumeGain), style = MaterialTheme.typography.bodySmall)
+                    Text(String.format(java.util.Locale.US, "%.1f dB", currentVolumeGain), style = MaterialTheme.typography.bodySmall)
                 }
 
-                Slider(
+                TimbreSlider(
                     value = currentVolumeGain,
                     onValueChange = {
                         currentVolumeGain = it

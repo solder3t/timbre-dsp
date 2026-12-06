@@ -3,9 +3,11 @@ package com.timbre.dsp.ui.sessions
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -31,13 +34,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.timbre.dsp.DSPEngine
 import com.timbre.dsp.R
@@ -63,14 +70,27 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.random.Random
 
+private enum class TestSignalType {
+    CHORD,
+    BASS_PULSE,
+    PINK_NOISE,
+    SWEEP
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SessionsScreen(
     activeSessions: List<AudioSessionInfo>,
     appProfiles: List<AppProfile>,
     installedApps: List<InstalledAppItem>,
     presets: List<EQPreset>,
+    isDspEnabled: Boolean = true,
+    onToggleDsp: (Boolean) -> Unit = {},
     onRescan: () -> Unit,
     onBindAppPreset: (packageName: String, appName: String, presetId: String) -> Unit,
     onToggleAppProfile: (packageName: String, isEnabled: Boolean) -> Unit,
@@ -81,9 +101,22 @@ fun SessionsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var isTestPlaying by remember { mutableStateOf(false) }
+    var selectedSignal by remember { mutableStateOf(TestSignalType.CHORD) }
     var playbackJob by remember { mutableStateOf<Job?>(null) }
     var audioTrack by remember { mutableStateOf<AudioTrack?>(null) }
     var showAddAppDialog by remember { mutableStateOf(false) }
+
+    fun stopTestAudio() {
+        playbackJob?.cancel()
+        playbackJob = null
+        try {
+            audioTrack?.stop()
+            audioTrack?.release()
+        } catch (_: Exception) {
+        }
+        audioTrack = null
+        isTestPlaying = false
+    }
 
     if (showAddAppDialog) {
         AddAppProfileDialog(
@@ -99,11 +132,7 @@ fun SessionsScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            playbackJob?.cancel()
-            try {
-                audioTrack?.stop()
-                audioTrack?.release()
-            } catch (e: Exception) {}
+            stopTestAudio()
         }
     }
 
@@ -115,255 +144,347 @@ fun SessionsScreen(
             modifier = Modifier
                 .widthIn(max = 840.dp)
                 .fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 16.dp,
-                bottom = 96.dp
+                top = 14.dp,
+                bottom = 112.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.sessions_header_title),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = stringResource(R.string.sessions_count_format, activeSessions.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onRescan) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sessions_rescan))
-                }
-            }
-        }
-
-        // 1. Built-in In-App Test Sound Generator Card
-        item {
-            GlassmorphicCard(
-                modifier = Modifier.fillMaxWidth(),
-                hazeState = hazeState,
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "In-App Audio Real-Time Test Player",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Generates a multi-harmonic musical chord processed directly through Timbre DSP engine to test EQ settings instantly.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            if (isTestPlaying) {
-                                playbackJob?.cancel()
-                                try {
-                                    audioTrack?.stop()
-                                    audioTrack?.release()
-                                } catch (e: Exception) {}
-                                audioTrack = null
-                                isTestPlaying = false
-                            } else {
-                                isTestPlaying = true
-                                playbackJob = scope.launch(Dispatchers.IO) {
-                                    val sampleRate = 48000
-                                    val bufferSize = AudioTrack.getMinBufferSize(
-                                        sampleRate,
-                                        AudioFormat.CHANNEL_OUT_STEREO,
-                                        AudioFormat.ENCODING_PCM_FLOAT
-                                    ).coerceAtLeast(4096)
-
-                                    val track = AudioTrack.Builder()
-                                        .setAudioAttributes(
-                                            AudioAttributes.Builder()
-                                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                                .build()
-                                        )
-                                        .setAudioFormat(
-                                            AudioFormat.Builder()
-                                                .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                                                .setSampleRate(sampleRate)
-                                                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                                                .build()
-                                        )
-                                        .setBufferSizeInBytes(bufferSize * 4)
-                                        .setTransferMode(AudioTrack.MODE_STREAM)
-                                        .build()
-
-                                    audioTrack = track
-                                    track.play()
-
-                                    val numFrames = 1024
-                                    val buffer = FloatArray(numFrames * 2)
-                                    var phase1 = 0.0
-                                    var phase2 = 0.0
-                                    var phase3 = 0.0
-                                    val f1 = 220.0 // A3
-                                    val f2 = 277.18 // C#4
-                                    val f3 = 329.63 // E4
-
-                                    try {
-                                        while (isActive && isTestPlaying) {
-                                            for (i in 0 until numFrames) {
-                                                val sample = (sin(phase1) * 0.2 + sin(phase2) * 0.15 + sin(phase3) * 0.15).toFloat()
-                                                buffer[i * 2] = sample
-                                                buffer[i * 2 + 1] = sample
-
-                                                phase1 += 2.0 * Math.PI * f1 / sampleRate
-                                                phase2 += 2.0 * Math.PI * f2 / sampleRate
-                                                phase3 += 2.0 * Math.PI * f3 / sampleRate
-                                            }
-
-                                            DSPEngine.process(buffer)
-
-                                            track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
-                                        }
-                                    } catch (e: Exception) {}
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isTestPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = if (isTestPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = null
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.sessions_header_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isTestPlaying) "Stop Test Audio" else "Play Test Audio (Triad Chord)")
+                        Text(
+                            text = stringResource(R.string.sessions_count_format, activeSessions.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onRescan) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sessions_rescan))
                     }
                 }
             }
-        }
 
-        // 2. Discovered Active Player Sessions List
-        item {
-            Text(
-                text = stringResource(R.string.sessions_active_header, activeSessions.size),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-
-        if (activeSessions.isEmpty()) {
+            // 1. In-App Audio Test Studio Card
             item {
                 GlassmorphicCard(
                     modifier = Modifier.fillMaxWidth(),
                     hazeState = hazeState,
-                    shape = RoundedCornerShape(16.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    shape = RoundedCornerShape(26.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = stringResource(R.string.sessions_no_active_title),
+                            text = stringResource(R.string.sessions_studio_title),
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.sessions_studio_desc),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                TestSignalType.CHORD to stringResource(R.string.sessions_signal_chord),
+                                TestSignalType.BASS_PULSE to stringResource(R.string.sessions_signal_bass),
+                                TestSignalType.PINK_NOISE to stringResource(R.string.sessions_signal_pink),
+                                TestSignalType.SWEEP to stringResource(R.string.sessions_signal_sweep)
+                            ).forEach { (signal, label) ->
+                                FilterChip(
+                                    selected = selectedSignal == signal,
+                                    onClick = { selectedSignal = signal },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (isTestPlaying) {
+                                        stopTestAudio()
+                                    } else {
+                                        isTestPlaying = true
+                                        playbackJob = scope.launch(Dispatchers.IO) {
+                                            val sampleRate = 48000
+                                            DSPEngine.setSampleRate(sampleRate.toFloat())
+                                            val bufferSize = AudioTrack.getMinBufferSize(
+                                                sampleRate,
+                                                AudioFormat.CHANNEL_OUT_STEREO,
+                                                AudioFormat.ENCODING_PCM_FLOAT
+                                            ).coerceAtLeast(4096)
+
+                                            val track = AudioTrack.Builder()
+                                                .setAudioAttributes(
+                                                    AudioAttributes.Builder()
+                                                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                                                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                                        .build()
+                                                )
+                                                .setAudioFormat(
+                                                    AudioFormat.Builder()
+                                                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                                                        .setSampleRate(sampleRate)
+                                                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                                                        .build()
+                                                )
+                                                .setBufferSizeInBytes(bufferSize * 4)
+                                                .setTransferMode(AudioTrack.MODE_STREAM)
+                                                .build()
+
+                                            audioTrack = track
+                                            track.play()
+
+                                            val numFrames = 1024
+                                            val buffer = FloatArray(numFrames * 2)
+                                            var phase1 = 0.0
+                                            var phase2 = 0.0
+                                            var phase3 = 0.0
+                                            var phaseSweep = 0.0
+                                            var sweepPos = 0.0
+                                            var lfoPhase = 0.0
+                                            // Pink noise Paul Kellet filter state
+                                            var b0 = 0.0
+                                            var b1 = 0.0
+                                            var b2 = 0.0
+                                            var b3 = 0.0
+                                            var b4 = 0.0
+                                            var b5 = 0.0
+                                            var b6 = 0.0
+
+                                            try {
+                                                while (isActive && isTestPlaying) {
+                                                    val mode = selectedSignal
+                                                    for (i in 0 until numFrames) {
+                                                        val sampleL: Float
+                                                        val sampleR: Float
+                                                        when (mode) {
+                                                            TestSignalType.CHORD -> {
+                                                                val base = (sin(phase1) * 0.22 + sin(phase2) * 0.16 + sin(phase3) * 0.14).toFloat()
+                                                                sampleL = base
+                                                                sampleR = (sin(phase1 + 0.15) * 0.22 + sin(phase2 - 0.1) * 0.16 + sin(phase3 + 0.25) * 0.14).toFloat()
+                                                                phase1 += 2.0 * PI * 220.0 / sampleRate
+                                                                phase2 += 2.0 * PI * 277.18 / sampleRate
+                                                                phase3 += 2.0 * PI * 329.63 / sampleRate
+                                                            }
+                                                            TestSignalType.BASS_PULSE -> {
+                                                                val env = (0.5 + 0.5 * sin(lfoPhase)).toFloat()
+                                                                val s = ((sin(phase1) * 0.35 + sin(phase2) * 0.18) * env).toFloat()
+                                                                sampleL = s
+                                                                sampleR = s
+                                                                phase1 += 2.0 * PI * 48.0 / sampleRate
+                                                                phase2 += 2.0 * PI * 96.0 / sampleRate
+                                                                lfoPhase += 2.0 * PI * 1.8 / sampleRate
+                                                            }
+                                                            TestSignalType.PINK_NOISE -> {
+                                                                val white = Random.nextDouble(-1.0, 1.0)
+                                                                b0 = 0.99886 * b0 + white * 0.0555179
+                                                                b1 = 0.99332 * b1 + white * 0.0750759
+                                                                b2 = 0.96900 * b2 + white * 0.1538520
+                                                                b3 = 0.86650 * b3 + white * 0.3104856
+                                                                b4 = 0.55000 * b4 + white * 0.5329522
+                                                                b5 = -0.7616 * b5 - white * 0.0168980
+                                                                val pink = ((b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05).toFloat()
+                                                                b6 = white * 0.115926
+                                                                sampleL = pink
+                                                                sampleR = pink
+                                                            }
+                                                            TestSignalType.SWEEP -> {
+                                                                val norm = (sweepPos / (sampleRate * 6.0)) % 1.0
+                                                                val freq = 25.0 * (16000.0 / 25.0).pow(norm)
+                                                                val s = (sin(phaseSweep) * 0.28).toFloat()
+                                                                sampleL = s
+                                                                sampleR = s
+                                                                phaseSweep += 2.0 * PI * freq / sampleRate
+                                                                sweepPos += 1.0
+                                                            }
+                                                        }
+                                                        buffer[i * 2] = sampleL
+                                                        buffer[i * 2 + 1] = sampleR
+                                                    }
+
+                                                    DSPEngine.processInterleavedStereo(buffer, numFrames)
+                                                    track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
+                                                }
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isTestPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isTestPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isTestPlaying) stringResource(R.string.sessions_studio_stop) else stringResource(R.string.sessions_studio_play),
+                                    maxLines = 1
+                                )
+                            }
+
+                            FilledTonalToggleButton(
+                                checked = isDspEnabled,
+                                onCheckedChange = onToggleDsp
+                            ) {
+                                Text(
+                                    text = if (isDspEnabled) "DSP ON" else "BYPASS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Discovered Active Player Sessions List
+            item {
+                Text(
+                    text = stringResource(R.string.sessions_active_header, activeSessions.size),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            if (activeSessions.isEmpty()) {
+                item {
+                    GlassmorphicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        hazeState = hazeState,
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .padding(bottom = 8.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.sessions_no_active_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(R.string.sessions_no_active_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                val groupedSessions = activeSessions.groupBy { it.packageName }.values.toList()
+                items(groupedSessions, key = { it.first().packageName }) { sessionsForApp ->
+                    val primarySession = sessionsForApp.first()
+                    SessionItemCard(
+                        session = primarySession,
+                        sessionCount = sessionsForApp.size,
+                        presets = presets,
+                        hazeState = hazeState,
+                        onBindPreset = { presetId ->
+                            onBindAppPreset(primarySession.packageName, primarySession.appName, presetId)
+                        }
+                    )
+                }
+            }
+
+            // 3. Per-App Auto-Profiles List
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.sessions_no_active_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.padding(top = 4.dp)
+                            text = stringResource(R.string.sessions_configure_app_profiles_title, appProfiles.size),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { showAddAppDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.sessions_add_rule),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
                         )
                     }
                 }
             }
-        } else {
-            val groupedSessions = activeSessions.groupBy { it.packageName }.values.toList()
-            items(groupedSessions) { sessionsForApp ->
-                val primarySession = sessionsForApp.first()
-                SessionItemCard(
-                    session = primarySession,
-                    sessionCount = sessionsForApp.size,
+
+            items(appProfiles, key = { it.packageName }) { profile ->
+                ConfigureAppProfileCard(
+                    profile = profile,
                     presets = presets,
                     hazeState = hazeState,
-                    onBindPreset = { presetId ->
-                        onBindAppPreset(primarySession.packageName, primarySession.appName, presetId)
-                    }
+                    onToggleEnabled = { onToggleAppProfile(profile.packageName, it) },
+                    onSelectPreset = { onUpdateAppProfile(profile.packageName, it, profile.isEnabled) },
+                    onDelete = { onRemoveAppProfile(profile.packageName) }
                 )
             }
         }
-
-        // 3. User-Selectable Per-App Profile Rules List
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.sessions_configure_app_profiles_title, appProfiles.size),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = { showAddAppDialog = true },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sessions_add_rule),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-
-        items(appProfiles) { profile ->
-            ConfigureAppProfileCard(
-                profile = profile,
-                presets = presets,
-                hazeState = hazeState,
-                onToggleEnabled = { onToggleAppProfile(profile.packageName, it) },
-                onSelectPreset = { onUpdateAppProfile(profile.packageName, it, profile.isEnabled) },
-                onDelete = { onRemoveAppProfile(profile.packageName) }
-            )
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(32.dp))
-        }
     }
-}
 }
 
 @Composable
@@ -377,20 +498,24 @@ private fun ConfigureAppProfileCard(
 ) {
     var dropdownExpanded by remember { mutableStateOf(false) }
     val currentPresetName = remember(profile.presetId, presets) {
-        presets.find { it.id == profile.presetId }?.name ?: profile.presetId.replace("_", " ").replaceFirstChar { it.titlecase(Locale.ROOT) }
+        presets.find { it.id == profile.presetId }?.name
+            ?: profile.presetId.replace("_", " ").replaceFirstChar { it.titlecase(Locale.ROOT) }
     }
 
     GlassmorphicCard(
         modifier = Modifier.fillMaxWidth(),
         hazeState = hazeState,
-        shape = RoundedCornerShape(12.dp),
-        containerColor = if (profile.isEnabled)
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        else
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+        shape = RoundedCornerShape(18.dp),
+        containerColor = if (profile.isEnabled) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -398,23 +523,26 @@ private fun ConfigureAppProfileCard(
                 Text(
                     text = profile.appName,
                     style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (profile.isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = profile.packageName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Select Preset Chip
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
                     OutlinedButton(
                         onClick = { dropdownExpanded = true },
                         modifier = Modifier.height(32.dp),
-                        contentPadding = ButtonDefaults.TextButtonContentPadding
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.height(14.dp))
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(currentPresetName, style = MaterialTheme.typography.labelSmall)
                     }
@@ -445,7 +573,7 @@ private fun ConfigureAppProfileCard(
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = stringResource(R.string.sessions_delete_profile),
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -466,36 +594,53 @@ private fun SessionItemCard(
     GlassmorphicCard(
         modifier = Modifier.fillMaxWidth(),
         hazeState = hazeState,
-        shape = RoundedCornerShape(12.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
                         text = session.appName,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val streamText = if (sessionCount > 1) "$sessionCount active audio streams" else "Session #${session.sessionId}"
+                    val streamText = if (sessionCount > 1) {
+                        stringResource(R.string.sessions_stream_count, sessionCount)
+                    } else {
+                        stringResource(R.string.sessions_stream_single, session.sessionId)
+                    }
                     Text(
                         text = "${session.packageName} • $streamText",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Column {
+            Box {
                 OutlinedButton(
-                    onClick = { dropdownExpanded = true }
+                    onClick = { dropdownExpanded = true },
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = null)
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.sessions_auto_profile_tag))
                 }

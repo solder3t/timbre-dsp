@@ -33,21 +33,25 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -63,11 +67,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.timbre.dsp.R
 import com.timbre.dsp.data.api.UpdateChecker
 import com.timbre.dsp.data.api.UpdateInfo
@@ -75,21 +80,49 @@ import com.timbre.dsp.ui.components.UpdateDialog
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AboutSettingsPage(
     onBack: () -> Unit,
     hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var detectedUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     if (detectedUpdate != null) {
         UpdateDialog(
             updateInfo = detectedUpdate!!,
             onDismiss = { detectedUpdate = null }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            icon = {
+                Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text(stringResource(R.string.about_privacy_title), fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = stringResource(R.string.privacy_policy_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(stringResource(R.string.btn_close))
+                }
+            }
         )
     }
 
@@ -99,7 +132,7 @@ fun AboutSettingsPage(
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             context.startActivity(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(context, "Could not open browser", Toast.LENGTH_SHORT).show()
         }
     }
@@ -139,10 +172,9 @@ fun AboutSettingsPage(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Glowing Logo Container
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(84.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
@@ -169,23 +201,20 @@ fun AboutSettingsPage(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // App Title & Tagline
                 Text(
-                    text = "Timbre DSP",
+                    text = stringResource(R.string.app_brand_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Version Badge Chip
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "v${UpdateChecker.CURRENT_VERSION} • Production Release",
+                        text = "v${UpdateChecker.CURRENT_VERSION} • Release Build",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -204,23 +233,22 @@ fun AboutSettingsPage(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Feature Pill Tags
                 FlowRow(
                     horizontalArrangement = Arrangement.Center,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    listOf("64-Bit Float SIMD", "Zero Latency", "AutoEq Inside", "AudioFlinger Hook", "FFT Convolution").forEach { tag ->
+                    listOf("64-Bit NEON SIMD", "Zero Latency", "AutoEq Inside", "BS2B Crossfeed", "Convolution IR").forEach { tag ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.padding(horizontal = 3.dp)
                         ) {
                             Text(
                                 text = tag,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -230,20 +258,26 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. Interactive Update Center
+        // 2. Release & Update Check Card
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Update Center", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(
-                            "Official releases tracked via GitHub Releases API",
+                            "App Updates",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Check GitHub Releases to download and install new APKs",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -256,20 +290,20 @@ fun AboutSettingsPage(
                             isCheckingUpdates = true
                             val result = UpdateChecker.checkForUpdates()
                             isCheckingUpdates = false
-                            if (result.isAvailable) {
-                                detectedUpdate = result
-                            } else {
-                                Toast.makeText(context, context.getString(R.string.update_up_to_date, UpdateChecker.CURRENT_VERSION), Toast.LENGTH_SHORT).show()
+                            when {
+                                result.isAvailable -> detectedUpdate = result
+                                result.hadError -> Toast.makeText(context, resources.getString(R.string.update_error), Toast.LENGTH_SHORT).show()
+                                else -> Toast.makeText(context, resources.getString(R.string.update_up_to_date, UpdateChecker.CURRENT_VERSION), Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !isCheckingUpdates
+                    enabled = !isCheckingUpdates,
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     if (isCheckingUpdates) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -285,10 +319,26 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Engine Architecture & Capabilities
+        // 3. Privacy & Data Safety
+        SettingsSectionTitle(title = stringResource(R.string.about_privacy_title))
+        SettingsCard(hazeState = hazeState) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                AboutLinkItem(
+                    icon = Icons.Default.PrivacyTip,
+                    title = stringResource(R.string.about_privacy_title),
+                    subtitle = stringResource(R.string.about_privacy_desc),
+                    onClick = { showPrivacyDialog = true },
+                    showDivider = false
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 4. Engine Architecture & Capabilities
         SettingsSectionTitle(title = stringResource(R.string.about_section_engine_specs))
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 AboutFeatureItem(
                     icon = Icons.Default.Speed,
                     title = stringResource(R.string.about_engine_pipeline),
@@ -318,10 +368,10 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 4. Contributors & Credits (SpotiFLAC style)
+        // 5. Contributors & Credits
         SettingsSectionTitle(title = stringResource(R.string.about_section_credits))
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 AboutLinkItem(
                     icon = Icons.Default.Person,
                     title = stringResource(R.string.about_author_name),
@@ -334,10 +384,10 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 5. Special Thanks & Open Source
+        // 6. Special Thanks & Open Source
         SettingsSectionTitle(title = stringResource(R.string.about_special_thanks))
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 AboutLinkItem(
                     icon = Icons.Default.Headphones,
                     title = stringResource(R.string.about_thanks_autoeq),
@@ -364,10 +414,10 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 6. Source Code, Issues & Legal
+        // 7. Source Code, Issues & Legal
         SettingsSectionTitle(title = "Community & Source Code")
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 AboutLinkItem(
                     icon = Icons.Default.Code,
                     title = stringResource(R.string.about_github_title),
@@ -401,7 +451,6 @@ fun AboutSettingsPage(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Footer
         Text(
             text = stringResource(R.string.about_copyright),
             style = MaterialTheme.typography.bodySmall,
@@ -410,7 +459,7 @@ fun AboutSettingsPage(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(100.dp))
+        Spacer(modifier = Modifier.height(112.dp))
     }
 }
 
@@ -440,15 +489,15 @@ private fun AboutFeatureItem(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -490,7 +539,12 @@ private fun AboutLinkItem(
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 
     if (showDivider) {

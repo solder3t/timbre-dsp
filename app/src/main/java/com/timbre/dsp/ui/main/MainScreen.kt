@@ -1,8 +1,16 @@
 package com.timbre.dsp.ui.main
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,31 +26,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,6 +67,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.timbre.dsp.R
@@ -71,27 +89,74 @@ data class NavTabItem(
     val icon: ImageVector
 )
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
+@OptIn(ExperimentalHazeMaterialsApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
     viewModel: MainScreenViewModel = viewModel()
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showVisualizerRationale by remember { mutableStateOf(false) }
     val hazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
     val windowWidthClass = rememberWindowWidthClass()
     val isCompact = windowWidthClass == WindowWidthClass.COMPACT
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshPermissions()
+    }
+
+    val recordAudioLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshPermissions()
+    }
+
+    if (showVisualizerRationale) {
+        AlertDialog(
+            onDismissRequest = { showVisualizerRationale = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(stringResource(R.string.visualizer_permission_rationale_title))
+            },
+            text = {
+                Text(stringResource(R.string.visualizer_permission_rationale_desc))
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showVisualizerRationale = false
+                        recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                ) {
+                    Text(stringResource(R.string.visualizer_grant_access))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVisualizerRationale = false }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
+    }
+
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val permissionStatus by viewModel.permissionStatus.collectAsStateWithLifecycle()
     val routingStatus by viewModel.routingStatus.collectAsStateWithLifecycle()
+    val globalMixActive by viewModel.globalMixActive.collectAsStateWithLifecycle()
     val activeSessions by viewModel.activeSessions.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val currentDevice by viewModel.currentDevice.collectAsStateWithLifecycle()
     val fftMagnitudes by viewModel.fftMagnitudes.collectAsStateWithLifecycle()
     val peakLevels by viewModel.peakLevels.collectAsStateWithLifecycle()
     val appProfiles by viewModel.appProfiles.collectAsStateWithLifecycle()
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val irProfiles by viewModel.irProfiles.collectAsStateWithLifecycle()
     val isSleepTimerRunning by viewModel.isSleepTimerRunning.collectAsStateWithLifecycle()
     val sleepTimerSeconds by viewModel.sleepTimerSeconds.collectAsStateWithLifecycle()
@@ -112,93 +177,111 @@ fun MainScreen(
 
     @Composable
     fun TabContent() {
-        when (selectedTab) {
-            0 -> DashboardScreen(
-                settings = settings,
-                permissionStatus = permissionStatus,
-                routingStatus = routingStatus,
-                presets = presets,
-                currentDevice = currentDevice,
-                fftMagnitudes = fftMagnitudes,
-                peakLevels = peakLevels,
-                onToggleMaster = { viewModel.toggleMaster(it) },
-                onSetEQMode = { viewModel.setEQMode(it) },
-                onBandGainChange = { index, gain -> viewModel.setBandGain(index, gain) },
-                onUpdateParametricBand = { viewModel.updateParametricBand(it) },
-                onAddParametricBand = { viewModel.addParametricBand() },
-                onDeleteParametricBand = { viewModel.deleteParametricBand(it) },
-                onResetBands = { viewModel.resetBands() },
-                onSelectPreset = { viewModel.selectPreset(it) },
-                onApplyAutoEq = { viewModel.applyAutoEq(it) },
-                onApplyImportedPreset = { preset, saveToLibrary -> viewModel.applyImportedPreset(preset, saveToLibrary) },
-                onSaveCustomPreset = { viewModel.saveCustomPreset(it) },
-                onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
-                onBindCurrentDevice = { viewModel.bindPresetToCurrentDevice(settings.currentPresetId) },
-                onSetTargetCurve = { viewModel.setTargetCurve(it) },
-                onNavigateToSetup = { selectedTab = 3 },
-                onApplyAiSettings = { viewModel.applyAiSettings(it) }
-            )
-            1 -> EffectsScreen(
-                settings = settings,
-                irProfiles = irProfiles,
-                onPreampGainChange = { viewModel.setPreampGain(it) },
-                onAutoPreampChange = { viewModel.setAutoPreamp(it) },
-                onChannelBalanceChange = { viewModel.setChannelBalance(it) },
-                onMonoChange = { viewModel.setMono(it) },
-                onLimiterChange = { viewModel.setLimiter(it) },
-                onBassBoostChange = { enabled, gain, cutoff -> viewModel.setBassBoost(enabled, gain, cutoff) },
-                onCrossfeedChange = { enabled, strength -> viewModel.setCrossfeed(enabled, strength) },
-                onVirtualizerChange = { enabled, strength -> viewModel.setVirtualizer(enabled, strength) },
-                onClarityChange = { enabled, gain -> viewModel.setClarity(enabled, gain) },
-                onConvolutionChange = { enabled, profileId, wetDry -> viewModel.setConvolution(enabled, profileId, wetDry) },
-                onImportCustomIR = { uri, name -> viewModel.importCustomIR(uri, name) },
-                onApplyHearingAudiogram = { audiogram, preset -> viewModel.applyHearingAudiogram(audiogram, preset) }
-            )
-            2 -> SessionsScreen(
-                activeSessions = activeSessions,
-                appProfiles = appProfiles,
-                installedApps = viewModel.getInstalledMediaApps(),
-                presets = presets,
-                onRescan = { viewModel.rescanSessions() },
-                onBindAppPreset = { pkg, name, presetId -> viewModel.bindAppToPreset(pkg, name, presetId) },
-                onToggleAppProfile = { pkg, enabled -> viewModel.toggleAppProfile(pkg, enabled) },
-                onUpdateAppProfile = { pkg, presetId, enabled -> viewModel.updateAppProfile(pkg, presetId, enabled) },
-                onRemoveAppProfile = { pkg -> viewModel.removeAppProfile(pkg) }
-            )
-            3 -> SettingsScreen(
-                settings = settings,
-                themeSettings = themeSettings,
-                permissionStatus = permissionStatus,
-                isSleepTimerRunning = isSleepTimerRunning,
-                sleepTimerSeconds = sleepTimerSeconds,
-                onSetThemeMode = { viewModel.setThemeMode(it) },
-                onSetDynamicColor = { viewModel.setDynamicColor(it) },
-                onSetSeedColor = { viewModel.setSeedColor(it) },
-                onSetRoutingMode = { viewModel.setRoutingMode(it) },
-                onToggleLimiter = { viewModel.toggleLimiter(it) },
-                onToggleVisualizer = { viewModel.toggleVisualizer(it) },
-                onRequestShizuku = { viewModel.requestShizukuPermission() },
-                onGrantDumpShizuku = { viewModel.grantDumpViaShizuku() },
-                onGrantDumpRoot = { viewModel.grantDumpViaRoot() },
-                onOpenNotificationSettings = { viewModel.openNotificationSettings() },
-                onRequestBatteryOptimization = { viewModel.requestBatteryOptimization() },
-                onStartSleepTimer = { viewModel.startSleepTimer(it) },
-                onCancelSleepTimer = { viewModel.cancelSleepTimer() },
-                onExportBackup = { viewModel.exportFullBackup(it) },
-                onImportBackup = { viewModel.importFullBackup(it) },
-                onRefresh = { viewModel.refreshPermissions() }
-            )
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "main_tab_transition"
+        ) { tabIndex ->
+            when (tabIndex) {
+                0 -> DashboardScreen(
+                    settings = settings,
+                    permissionStatus = permissionStatus,
+                    routingStatus = routingStatus,
+                    globalMixActive = globalMixActive,
+                    presets = presets,
+                    currentDevice = currentDevice,
+                    fftMagnitudes = fftMagnitudes,
+                    peakLevels = peakLevels,
+                    onToggleMaster = { viewModel.toggleMaster(it) },
+                    onSetEQMode = { viewModel.setEQMode(it) },
+                    onBandGainChange = { index, gain -> viewModel.setBandGain(index, gain) },
+                    onUpdateParametricBand = { viewModel.updateParametricBand(it) },
+                    onAddParametricBand = { viewModel.addParametricBand() },
+                    onDeleteParametricBand = { viewModel.deleteParametricBand(it) },
+                    onResetBands = { viewModel.resetBands() },
+                    onSelectPreset = { viewModel.selectPreset(it) },
+                    onApplyAutoEq = { viewModel.applyAutoEq(it) },
+                    onApplyImportedPreset = { preset, saveToLibrary -> viewModel.applyImportedPreset(preset, saveToLibrary) },
+                    onSaveCustomPreset = { viewModel.saveCustomPreset(it) },
+                    onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
+                    onBindCurrentDevice = { viewModel.bindPresetToCurrentDevice(settings.currentPresetId) },
+                    onUnbindCurrentDevice = { viewModel.unbindCurrentDevice() },
+                    onSetTargetCurve = { viewModel.setTargetCurve(it) },
+                    onNavigateToSetup = { selectedTab = 3 },
+                    onRequestVisualizerPermission = { showVisualizerRationale = true },
+                    onApplyAiSettings = { viewModel.applyAiSettings(it) },
+                    hazeState = hazeState
+                )
+                1 -> EffectsScreen(
+                    settings = settings,
+                    irProfiles = irProfiles,
+                    onPreampGainChange = { viewModel.setPreampGain(it) },
+                    onAutoPreampChange = { viewModel.setAutoPreamp(it) },
+                    onChannelBalanceChange = { viewModel.setChannelBalance(it) },
+                    onMonoChange = { viewModel.setMono(it) },
+                    onLimiterChange = { viewModel.setLimiter(it) },
+                    onBassBoostChange = { enabled, gain, cutoff -> viewModel.setBassBoost(enabled, gain, cutoff) },
+                    onCrossfeedChange = { enabled, strength -> viewModel.setCrossfeed(enabled, strength) },
+                    onVirtualizerChange = { enabled, strength -> viewModel.setVirtualizer(enabled, strength) },
+                    onClarityChange = { enabled, gain -> viewModel.setClarity(enabled, gain) },
+                    onConvolutionChange = { enabled, profileId, wetDry -> viewModel.setConvolution(enabled, profileId, wetDry) },
+                    onImportCustomIR = { uri, name -> viewModel.importCustomIR(uri, name) },
+                    onApplyHearingAudiogram = { audiogram, preset -> viewModel.applyHearingAudiogram(audiogram, preset) },
+                    onResetHearingAudiogram = { viewModel.resetHearingAudiogram() },
+                    hazeState = hazeState
+                )
+                2 -> SessionsScreen(
+                    activeSessions = activeSessions,
+                    appProfiles = appProfiles,
+                    installedApps = installedApps,
+                    presets = presets,
+                    isDspEnabled = settings.isEnabled,
+                    onToggleDsp = { viewModel.toggleMaster(it) },
+                    onRescan = {
+                        viewModel.rescanSessions()
+                        viewModel.refreshInstalledApps()
+                    },
+                    onBindAppPreset = { pkg, name, presetId -> viewModel.bindAppToPreset(pkg, name, presetId) },
+                    onToggleAppProfile = { pkg, enabled -> viewModel.toggleAppProfile(pkg, enabled) },
+                    onUpdateAppProfile = { pkg, presetId, enabled -> viewModel.updateAppProfile(pkg, presetId, enabled) },
+                    onRemoveAppProfile = { pkg -> viewModel.removeAppProfile(pkg) },
+                    hazeState = hazeState
+                )
+                3 -> SettingsScreen(
+                    settings = settings,
+                    themeSettings = themeSettings,
+                    permissionStatus = permissionStatus,
+                    isSleepTimerRunning = isSleepTimerRunning,
+                    sleepTimerSeconds = sleepTimerSeconds,
+                    onSetThemeMode = { viewModel.setThemeMode(it) },
+                    onSetDynamicColor = { viewModel.setDynamicColor(it) },
+                    onSetSeedColor = { viewModel.setSeedColor(it) },
+                    onSetRoutingMode = { viewModel.setRoutingMode(it) },
+                    onSetGlobalMix = { viewModel.setGlobalMixEnabled(it) },
+                    onToggleLimiter = { viewModel.toggleLimiter(it) },
+                    onToggleVisualizer = { viewModel.toggleVisualizer(it) },
+                    onRequestShizuku = { viewModel.requestShizukuPermission() },
+                    onGrantDumpShizuku = { viewModel.grantDumpViaShizuku() },
+                    onOpenShizukuOrStore = { viewModel.openShizukuOrStore() },
+                    onRequestVisualizerPermission = { showVisualizerRationale = true },
+                    onOpenNotificationSettings = { viewModel.openNotificationSettings() },
+                    onOpenBatterySettings = { viewModel.openBatteryOptimizationSettings() },
+                    onStartSleepTimer = { viewModel.startSleepTimer(it) },
+                    onCancelSleepTimer = { viewModel.cancelSleepTimer() },
+                    onExportBackup = { viewModel.exportFullBackup(it) },
+                    onImportBackup = { viewModel.importFullBackup(it) },
+                    hazeState = hazeState
+                )
+            }
         }
     }
 
     if (isCompact) {
-        // COMPACT: Floating Navigation Bar with Deep Frosted Glass Blur
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // 1. Content layer registered as hazeSource so scrolling items blur underneath the bottom bar
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -207,52 +290,33 @@ fun MainScreen(
                 TabContent()
             }
 
-            // 2. Frosted glass bottom bar with Haze blur effect
-            Box(
+            // Floating M3 Expressive Frosted Pill Navigation Bar
+            Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
                     .hazeEffect(
                         state = hazeState,
                         style = HazeMaterials.ultraThin()
-                    )
-                    .navigationBarsPadding()
+                    ),
+                shape = RoundedCornerShape(30.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                shadowElevation = 8.dp
             ) {
-                // Top shimmer accent divider line (matching musaic-player)
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawBehind {
-                            drawLine(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        onSurface.copy(alpha = 0.15f),
-                                        primary.copy(alpha = 0.30f),
-                                        onSurface.copy(alpha = 0.15f),
-                                        Color.Transparent
-                                    )
-                                ),
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, 0f),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                        }
-                )
-
-                NavigationBar(
+                ShortNavigationBar(
                     containerColor = Color.Transparent,
                     contentColor = onSurface,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
+                    windowInsets = ShortNavigationBarDefaults.windowInsets,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     navTabs.forEachIndexed { index, tab ->
                         val isSelected = selectedTab == index
-
                         val scale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.15f else 1.0f,
+                            targetValue = if (isSelected) 1.12f else 1.0f,
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioMediumBouncy,
                                 stiffness = Spring.StiffnessMedium
@@ -260,7 +324,7 @@ fun MainScreen(
                             label = "tab_icon_scale"
                         )
 
-                        NavigationBarItem(
+                        ShortNavigationBarItem(
                             selected = isSelected,
                             onClick = {
                                 if (selectedTab != index) {
@@ -273,7 +337,7 @@ fun MainScreen(
                                     imageVector = tab.icon,
                                     contentDescription = tab.title,
                                     modifier = Modifier
-                                        .size(24.dp)
+                                        .size(22.dp)
                                         .graphicsLayer {
                                             scaleX = scale
                                             scaleY = scale
@@ -288,13 +352,12 @@ fun MainScreen(
                                     maxLines = 1
                                 )
                             },
-                            alwaysShowLabel = true,
-                            colors = NavigationBarItemDefaults.colors(
+                            colors = ShortNavigationBarItemDefaults.colors(
                                 selectedIconColor = onPrimaryContainer,
-                                selectedTextColor = primary,
-                                indicatorColor = primaryContainer,
-                                unselectedIconColor = onSurfaceVariant.copy(alpha = 0.70f),
-                                unselectedTextColor = onSurfaceVariant.copy(alpha = 0.65f)
+                                selectedTextColorTopIconPosition = primary,
+                                selectedIndicatorColor = primaryContainer,
+                                unselectedIconColor = onSurfaceVariant.copy(alpha = 0.78f),
+                                unselectedTextColor = onSurfaceVariant.copy(alpha = 0.72f)
                             )
                         )
                     }
@@ -302,7 +365,6 @@ fun MainScreen(
             }
         }
     } else {
-        // MEDIUM / EXPANDED (Tablets, Foldables, Landscape): Side Navigation Rail
         Row(
             modifier = modifier
                 .fillMaxSize()
@@ -310,7 +372,7 @@ fun MainScreen(
                 .navigationBarsPadding()
         ) {
             NavigationRail(
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 contentColor = onSurface,
                 header = {
                     Column(
@@ -319,22 +381,22 @@ fun MainScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Default.GraphicEq,
-                                contentDescription = "Timbre DSP",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                contentDescription = stringResource(R.string.app_brand_title),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
                     }
                 },
                 modifier = Modifier
-                    .width(96.dp)
+                    .width(92.dp)
                     .fillMaxHeight()
                     .drawBehind {
                         drawLine(
@@ -345,12 +407,11 @@ fun MainScreen(
                         )
                     }
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 navTabs.forEachIndexed { index, tab ->
                     val isSelected = selectedTab == index
-
                     val scale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.15f else 1.0f,
+                        targetValue = if (isSelected) 1.12f else 1.0f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
@@ -391,8 +452,8 @@ fun MainScreen(
                             selectedIconColor = onPrimaryContainer,
                             selectedTextColor = primary,
                             indicatorColor = primaryContainer,
-                            unselectedIconColor = onSurfaceVariant.copy(alpha = 0.70f),
-                            unselectedTextColor = onSurfaceVariant.copy(alpha = 0.65f)
+                            unselectedIconColor = onSurfaceVariant.copy(alpha = 0.78f),
+                            unselectedTextColor = onSurfaceVariant.copy(alpha = 0.72f)
                         )
                     )
                     Spacer(modifier = Modifier.height(8.dp))

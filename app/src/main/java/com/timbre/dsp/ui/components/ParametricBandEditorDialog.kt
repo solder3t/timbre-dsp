@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -23,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,7 +125,7 @@ fun ParametricBandEditorDialog(
                     Text(stringResource(R.string.param_center_frequency), style = MaterialTheme.typography.bodySmall)
                     Text("${frequency.toInt()} Hz", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
-                Slider(
+                TimbreSlider(
                     value = frequency,
                     onValueChange = { frequency = it },
                     valueRange = 20f..20000f,
@@ -133,7 +133,6 @@ fun ParametricBandEditorDialog(
                 )
 
                 // 3. Gain Slider (if not lowpass/highpass/notch)
-                val supportsGain = filterType == FilterType.PEAK || filterType == FilterType.LOW_SHELF || filterType == FilterType.HIGH_SHELF
                 if (supportsGain) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -142,10 +141,10 @@ fun ParametricBandEditorDialog(
                         Text(stringResource(R.string.param_band_gain), style = MaterialTheme.typography.bodySmall)
                         Text(String.format(Locale.US, "%.1f dB", gain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
-                    Slider(
+                    TimbreSlider(
                         value = gain,
                         onValueChange = { gain = (it * 2).toInt() / 2f },
-                        valueRange = -24f..24f,
+                        valueRange = -15f..15f,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -158,7 +157,7 @@ fun ParametricBandEditorDialog(
                     Text(stringResource(R.string.param_bandwidth_q), style = MaterialTheme.typography.bodySmall)
                     Text(String.format(Locale.US, "Q = %.2f", q), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
-                Slider(
+                TimbreSlider(
                     value = q,
                     onValueChange = { q = it },
                     valueRange = 0.1f..10.0f,

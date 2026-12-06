@@ -1,12 +1,16 @@
 package com.timbre.dsp.ui.effects
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,22 +30,23 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +67,7 @@ import com.timbre.dsp.model.DSPSettings
 import com.timbre.dsp.model.EQPreset
 import com.timbre.dsp.model.HearingAudiogram
 import com.timbre.dsp.ui.components.GlassmorphicCard
+import com.timbre.dsp.ui.components.TimbreSlider
 import com.timbre.dsp.ui.hearing.HearingTestWizard
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
@@ -82,21 +89,34 @@ fun EffectsScreen(
     onConvolutionChange: (enabled: Boolean, profileId: String, wetDry: Float) -> Unit,
     onImportCustomIR: (Uri, String) -> Boolean,
     onApplyHearingAudiogram: (HearingAudiogram, EQPreset) -> Unit,
+    onResetHearingAudiogram: () -> Unit = {},
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var showHearingWizard by remember { mutableStateOf(false) }
     var irDropdownExpanded by remember { mutableStateOf(false) }
 
     val irPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "custom_ir.wav"
+            var fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "custom_ir.wav"
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            fileName = cursor.getString(idx) ?: fileName
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
             val success = onImportCustomIR(uri, fileName)
             if (success) {
-                Toast.makeText(context, context.getString(R.string.toast_loaded_ir, fileName), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.toast_loaded_ir, fileName), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, context.getString(R.string.toast_failed_ir), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.toast_failed_ir), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -120,31 +140,37 @@ fun EffectsScreen(
                 .widthIn(max = 840.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.effects_master_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = stringResource(R.string.effects_master_active),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.effects_master_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (settings.isEnabled) stringResource(R.string.effects_master_active) else stringResource(R.string.effects_master_bypassed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (settings.isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             // 1. Hearing Calibration Wizard Card
+            val hearingBg by animateColorAsState(
+                targetValue = if (settings.hearingAudiogram.isCalibrated) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                label = "hearing_bg"
+            )
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = if (settings.hearingAudiogram.isCalibrated)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = hearingBg
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -160,47 +186,73 @@ fun EffectsScreen(
                             Text(
                                 stringResource(R.string.effects_section_hearing),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (settings.hearingAudiogram.isCalibrated)
+                                text = if (settings.hearingAudiogram.isCalibrated) {
                                     stringResource(R.string.effects_calibrated_profile)
-                                else
-                                    stringResource(R.string.effects_hearing_desc),
+                                } else {
+                                    stringResource(R.string.effects_hearing_desc)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = { showHearingWizard = true },
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (settings.hearingAudiogram.isCalibrated) stringResource(R.string.effects_retake_hearing_test) else stringResource(R.string.effects_perform_hearing_test))
+                        Button(
+                            onClick = { showHearingWizard = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                if (settings.hearingAudiogram.isCalibrated) {
+                                    stringResource(R.string.effects_retake_hearing_test)
+                                } else {
+                                    stringResource(R.string.effects_perform_hearing_test)
+                                }
+                            )
+                        }
+                        if (settings.hearingAudiogram.isCalibrated) {
+                            OutlinedButton(
+                                onClick = onResetHearingAudiogram,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(stringResource(R.string.effects_reset_hearing))
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 2. Convolution / Impulse Response (.wav / .irs) Card
+            // 2. Convolution / Impulse Response Card
+            val convBg by animateColorAsState(
+                targetValue = if (settings.convolutionEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                label = "conv_bg"
+            )
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = if (settings.convolutionEnabled)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = convBg
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -214,7 +266,7 @@ fun EffectsScreen(
                                 Text(
                                     stringResource(R.string.effects_section_convolution),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     stringResource(R.string.effects_convolution_desc),
@@ -229,91 +281,100 @@ fun EffectsScreen(
                         )
                     }
 
-                    if (settings.convolutionEnabled) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                    AnimatedVisibility(visible = settings.convolutionEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                        val currentIRName = irProfiles.find { it.id == settings.activeConvolutionId }?.name ?: "Warm Studio Room"
+                            val currentIRName = irProfiles.find { it.id == settings.activeConvolutionId }?.name ?: "Warm Studio Room"
 
-                        Text(stringResource(R.string.effects_active_ir), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.height(4.dp))
+                            Text(stringResource(R.string.effects_active_ir), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                        ExposedDropdownMenuBox(
-                            expanded = irDropdownExpanded,
-                            onExpandedChange = { irDropdownExpanded = !irDropdownExpanded },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedTextField(
-                                value = currentIRName,
-                                onValueChange = {},
-                                readOnly = true,
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = irDropdownExpanded) },
-                                modifier = Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            ExposedDropdownMenu(
+                            ExposedDropdownMenuBox(
                                 expanded = irDropdownExpanded,
-                                onDismissRequest = { irDropdownExpanded = false }
+                                onExpandedChange = { irDropdownExpanded = !irDropdownExpanded },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                irProfiles.forEach { profile ->
-                                    DropdownMenuItem(
-                                        text = { Text(profile.name) },
-                                        onClick = {
-                                            onConvolutionChange(true, profile.id, settings.convolutionWetDry)
-                                            irDropdownExpanded = false
-                                        }
-                                    )
+                                OutlinedTextField(
+                                    value = currentIRName,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = irDropdownExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = irDropdownExpanded,
+                                    onDismissRequest = { irDropdownExpanded = false }
+                                ) {
+                                    irProfiles.forEach { profile ->
+                                        DropdownMenuItem(
+                                            text = { Text(profile.name) },
+                                            onClick = {
+                                                onConvolutionChange(true, profile.id, settings.convolutionWetDry)
+                                                irDropdownExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.effects_wet_dry_mix), style = MaterialTheme.typography.bodySmall)
-                            Text("${(settings.convolutionWetDry * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(
-                            value = settings.convolutionWetDry,
-                            onValueChange = { onConvolutionChange(true, settings.activeConvolutionId, it) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_wet_dry_mix), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${(settings.convolutionWetDry * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.convolutionWetDry,
+                                onValueChange = { onConvolutionChange(true, settings.activeConvolutionId, it) },
+                                valueRange = 0f..1f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                        OutlinedButton(
-                            onClick = {
-                                irPickerLauncher.launch(arrayOf("audio/x-wav", "audio/wav", "application/octet-stream", "*/*"))
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.effects_import_custom_ir))
+                            OutlinedButton(
+                                onClick = {
+                                    irPickerLauncher.launch(arrayOf("audio/x-wav", "audio/wav", "application/octet-stream", "*/*"))
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Default.FileUpload, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.effects_import_custom_ir))
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 3. Preamp Gain & Auto-Preamp Headroom Protection
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -327,7 +388,7 @@ fun EffectsScreen(
                                 Text(
                                     stringResource(R.string.effects_section_dynamics),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     if (settings.autoPreampEnabled) stringResource(R.string.effects_auto_preamp_desc) else stringResource(R.string.effects_limiter_desc),
@@ -337,35 +398,37 @@ fun EffectsScreen(
                             }
                         }
                         Text(
-                            text = String.format(Locale.US, "%.1f dB", settings.preampGain),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = String.format(Locale.US, "%+.1f dB", settings.preampGain),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
+                            maxLines = 1
                         )
                     }
 
-                    if (!settings.autoPreampEnabled) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Slider(
-                            value = settings.preampGain,
-                            onValueChange = onPreampGainChange,
-                            valueRange = -15f..15f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    AnimatedVisibility(visible = !settings.autoPreampEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TimbreSlider(
+                                value = settings.preampGain,
+                                onValueChange = { onPreampGainChange((it * 2).toInt() / 2f) },
+                                valueRange = -15f..15f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Auto-Preamp Headroom Switch
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -394,16 +457,17 @@ fun EffectsScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Anti-Clipping Peak Limiter Switch
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -434,37 +498,53 @@ fun EffectsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 4. Channel Balance & Mono Summing Card
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            Icons.Default.Balance,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.effects_balance_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.Balance,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
-                            Text(
-                                stringResource(R.string.effects_balance_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    stringResource(R.string.effects_balance_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    stringResource(R.string.effects_balance_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (kotlin.math.abs(settings.channelBalance) > 0.02f) {
+                            FilledTonalButton(
+                                onClick = { onChannelBalanceChange(0f) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.effects_balance_center), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
 
@@ -475,20 +555,20 @@ fun EffectsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${stringResource(R.string.effects_label_left)} ${if (settings.channelBalance < 0) String.format(Locale.US, "%.0f%%", -settings.channelBalance * 100) else ""}",
-                            style = MaterialTheme.typography.bodySmall
+                            text = "${stringResource(R.string.effects_label_left)} ${if (settings.channelBalance < -0.01f) String.format(Locale.US, "%.0f%%", -settings.channelBalance * 100) else ""}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                         )
                         Text(
                             text = stringResource(R.string.effects_label_center),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            text = "${stringResource(R.string.effects_label_right)} ${if (settings.channelBalance > 0) String.format(Locale.US, "%.0f%%", settings.channelBalance * 100) else ""}",
-                            style = MaterialTheme.typography.bodySmall
+                            text = "${stringResource(R.string.effects_label_right)} ${if (settings.channelBalance > 0.01f) String.format(Locale.US, "%.0f%%", settings.channelBalance * 100) else ""}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                         )
                     }
 
-                    Slider(
+                    TimbreSlider(
                         value = settings.channelBalance,
                         onValueChange = onChannelBalanceChange,
                         valueRange = -1f..1f,
@@ -502,7 +582,11 @@ fun EffectsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
                                 stringResource(R.string.effects_force_mono_title),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -522,25 +606,30 @@ fun EffectsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 5. Bass Boost Card
+            val bassBg by animateColorAsState(
+                targetValue = if (settings.bassBoostEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                label = "bass_bg"
+            )
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = if (settings.bassBoostEnabled)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = bassBg
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -554,7 +643,7 @@ fun EffectsScreen(
                                 Text(
                                     stringResource(R.string.effects_bass_boost_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     stringResource(R.string.effects_bass_boost_desc),
@@ -569,66 +658,73 @@ fun EffectsScreen(
                         )
                     }
 
-                    if (settings.bassBoostEnabled) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.effects_strength), style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                String.format(Locale.US, "+%.1f dB", settings.bassBoostGain),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
+                    AnimatedVisibility(visible = settings.bassBoostEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_strength), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    String.format(Locale.US, "+%.1f dB", settings.bassBoostGain),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.bassBoostGain,
+                                onValueChange = { onBassBoostChange(true, (it * 2).toInt() / 2f, settings.bassBoostCutoffFreq) },
+                                valueRange = 0f..15f,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
-                        Slider(
-                            value = settings.bassBoostGain,
-                            onValueChange = { onBassBoostChange(true, it, settings.bassBoostCutoffFreq) },
-                            valueRange = 0f..15f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.effects_cutoff_frequency), style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                String.format(Locale.US, "%.0f Hz", settings.bassBoostCutoffFreq),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_cutoff_frequency), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    String.format(Locale.US, "%.0f Hz", settings.bassBoostCutoffFreq),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.bassBoostCutoffFreq,
+                                onValueChange = { onBassBoostChange(true, settings.bassBoostGain, it) },
+                                valueRange = 40f..200f,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        Slider(
-                            value = settings.bassBoostCutoffFreq,
-                            onValueChange = { onBassBoostChange(true, settings.bassBoostGain, it) },
-                            valueRange = 40f..200f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 6. Binaural Crossfeed & Spatializer
+            val spatialBg by animateColorAsState(
+                targetValue = if (settings.crossfeedEnabled || settings.virtualizerEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                label = "spatial_bg"
+            )
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = if (settings.crossfeedEnabled || settings.virtualizerEnabled)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = spatialBg
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -642,7 +738,7 @@ fun EffectsScreen(
                                 Text(
                                     stringResource(R.string.effects_crossfeed_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     stringResource(R.string.effects_crossfeed_desc),
@@ -657,25 +753,27 @@ fun EffectsScreen(
                         )
                     }
 
-                    if (settings.crossfeedEnabled) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.effects_strength), style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                "${(settings.crossfeedStrength * 100).toInt()}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
+                    AnimatedVisibility(visible = settings.crossfeedEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_strength), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${(settings.crossfeedStrength * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.crossfeedStrength,
+                                onValueChange = { onCrossfeedChange(true, it) },
+                                valueRange = 0f..1f,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        Slider(
-                            value = settings.crossfeedStrength,
-                            onValueChange = { onCrossfeedChange(true, it) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -685,7 +783,11 @@ fun EffectsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
                                 stringResource(R.string.effects_virtualizer_title),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -703,37 +805,55 @@ fun EffectsScreen(
                         )
                     }
 
-                    if (settings.virtualizerEnabled) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Slider(
-                            value = settings.virtualizerStrength,
-                            onValueChange = { onVirtualizerChange(true, it) },
-                            valueRange = 0f..100f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    AnimatedVisibility(visible = settings.virtualizerEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_strength), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${settings.virtualizerStrength.toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.virtualizerStrength,
+                                onValueChange = { onVirtualizerChange(true, it) },
+                                valueRange = 0f..100f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 7. Treble Clarity & Harmonic Exciter
+            val clarityBg by animateColorAsState(
+                targetValue = if (settings.clarityEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                label = "clarity_bg"
+            )
             GlassmorphicCard(
                 modifier = Modifier.fillMaxWidth(),
                 hazeState = hazeState,
-                containerColor = if (settings.clarityEnabled)
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = clarityBg
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -747,7 +867,7 @@ fun EffectsScreen(
                                 Text(
                                     stringResource(R.string.effects_clarity_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     stringResource(R.string.effects_clarity_desc),
@@ -762,19 +882,32 @@ fun EffectsScreen(
                         )
                     }
 
-                    if (settings.clarityEnabled) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Slider(
-                            value = settings.clarityGain,
-                            onValueChange = { onClarityChange(true, it) },
-                            valueRange = 0f..10f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    AnimatedVisibility(visible = settings.clarityEnabled) {
+                        Column {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.effects_excitation), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    String.format(Locale.US, "+%.1f dB", settings.clarityGain),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TimbreSlider(
+                                value = settings.clarityGain,
+                                onValueChange = { onClarityChange(true, (it * 2).toInt() / 2f) },
+                                valueRange = 0f..10f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(96.dp))
+            Spacer(modifier = Modifier.height(104.dp))
         }
     }
 }

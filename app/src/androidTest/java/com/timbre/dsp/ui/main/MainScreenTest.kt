@@ -1,7 +1,7 @@
 package com.timbre.dsp.ui.main
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Before
 import org.junit.Rule
@@ -20,7 +20,8 @@ class MainScreenTest {
   }
 
   @Test
-  fun mainScreen_rendersTitle() {
-    composeTestRule.onNodeWithText("Timbre DSP").assertExists()
+  fun mainScreen_rendersDashboard() {
+    composeTestRule.onNodeWithText("Equalizer").assertExists()
+    composeTestRule.onNodeWithText("Acoustic Response Curve").assertExists()
   }
 }

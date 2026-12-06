@@ -128,10 +128,10 @@ fun AutoEqDialog(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             if (onAiGenerate != null && searchQuery.isNotBlank()) {
+                                val targetQuery = searchQuery
                                 Button(
                                     onClick = {
-                                        onAiGenerate(searchQuery)
-                                        onDismiss()
+                                        onAiGenerate(targetQuery)
                                     }
                                 ) {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null)

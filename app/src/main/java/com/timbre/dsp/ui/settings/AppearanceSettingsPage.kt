@@ -22,17 +22,20 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -41,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.timbre.dsp.R
@@ -50,7 +56,7 @@ import com.timbre.dsp.ui.utils.WindowWidthClass
 import com.timbre.dsp.ui.utils.rememberWindowWidthClass
 import dev.chrisbanes.haze.HazeState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppearanceSettingsPage(
     themeSettings: ThemeSettings,
@@ -90,73 +96,81 @@ fun AppearanceSettingsPage(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 1. Theme Mode Card
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.theme_mode_title),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 if (isCompact) {
-                    // 2x2 Adaptive Grid on Compact Screens so text never wraps or clips
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
-                            ThemeModeChip(
+                            ThemeModeButton(
                                 mode = ThemeMode.SYSTEM,
                                 isSelected = themeSettings.themeMode == ThemeMode.SYSTEM,
                                 onSelect = { onSetThemeMode(ThemeMode.SYSTEM) },
+                                shapeType = 0,
                                 modifier = Modifier.weight(1f)
                             )
-                            ThemeModeChip(
+                            ThemeModeButton(
                                 mode = ThemeMode.DARK,
                                 isSelected = themeSettings.themeMode == ThemeMode.DARK,
                                 onSelect = { onSetThemeMode(ThemeMode.DARK) },
+                                shapeType = 2,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
-                            ThemeModeChip(
+                            ThemeModeButton(
                                 mode = ThemeMode.LIGHT,
                                 isSelected = themeSettings.themeMode == ThemeMode.LIGHT,
                                 onSelect = { onSetThemeMode(ThemeMode.LIGHT) },
+                                shapeType = 0,
                                 modifier = Modifier.weight(1f)
                             )
-                            ThemeModeChip(
+                            ThemeModeButton(
                                 mode = ThemeMode.AMOLED,
                                 isSelected = themeSettings.themeMode == ThemeMode.AMOLED,
                                 onSelect = { onSetThemeMode(ThemeMode.AMOLED) },
+                                shapeType = 2,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 } else {
-                    // 1x4 Row on Medium / Expanded Screens (Tablets / Foldables)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                     ) {
-                        ThemeMode.values().forEach { mode ->
-                            ThemeModeChip(
+                        val modes = ThemeMode.entries
+                        modes.forEachIndexed { idx, mode ->
+                            val shapeType = when (idx) {
+                                0 -> 0
+                                modes.lastIndex -> 2
+                                else -> 1
+                            }
+                            ThemeModeButton(
                                 mode = mode,
                                 isSelected = themeSettings.themeMode == mode,
                                 onSelect = { onSetThemeMode(mode) },
+                                shapeType = shapeType,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -167,10 +181,8 @@ fun AppearanceSettingsPage(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 2. Material You & Custom Colors Card
         SettingsCard(hazeState = hazeState) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Dynamic Color Toggle
+            Column(modifier = Modifier.padding(18.dp)) {
                 SettingsSwitchRow(
                     icon = Icons.Default.Wallpaper,
                     title = stringResource(R.string.theme_dynamic_title),
@@ -181,22 +193,21 @@ fun AppearanceSettingsPage(
 
                 if (!themeSettings.useDynamicColor) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.padding(vertical = 14.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                     )
 
-                    // Accent Palette Picker
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.ColorLens, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.theme_accent_title),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -208,7 +219,7 @@ fun AppearanceSettingsPage(
                             val isSelected = themeSettings.seedColor == opt.colorValue
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(color)
                                     .border(
@@ -234,40 +245,50 @@ fun AppearanceSettingsPage(
             }
         }
 
-        Spacer(modifier = Modifier.height(96.dp))
+        Spacer(modifier = Modifier.height(112.dp))
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ThemeModeChip(
+private fun ThemeModeButton(
     mode: ThemeMode,
     isSelected: Boolean,
     onSelect: () -> Unit,
+    shapeType: Int,
     modifier: Modifier = Modifier
 ) {
-    FilterChip(
-        selected = isSelected,
-        onClick = onSelect,
-        label = {
-            Text(
-                text = when (mode) {
-                    ThemeMode.SYSTEM -> stringResource(R.string.theme_mode_system)
-                    ThemeMode.DARK -> stringResource(R.string.theme_mode_dark)
-                    ThemeMode.LIGHT -> stringResource(R.string.theme_mode_light)
-                    ThemeMode.AMOLED -> stringResource(R.string.theme_mode_amoled)
-                },
-                maxLines = 1,
-                softWrap = false
-            )
-        },
-        leadingIcon = {
-            when (mode) {
-                ThemeMode.SYSTEM -> Icon(Icons.Default.Brightness4, contentDescription = null, modifier = Modifier.size(16.dp))
-                ThemeMode.DARK -> Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                ThemeMode.LIGHT -> Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                ThemeMode.AMOLED -> Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
-            }
-        },
-        modifier = modifier
-    )
+    val shapes = when (shapeType) {
+        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+        2 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+    }
+    FilledTonalToggleButton(
+        checked = isSelected,
+        onCheckedChange = { if (it) onSelect() },
+        shapes = shapes,
+        modifier = modifier.semantics { role = Role.RadioButton }
+    ) {
+        Icon(
+            imageVector = when (mode) {
+                ThemeMode.SYSTEM -> Icons.Default.Brightness4
+                ThemeMode.DARK -> Icons.Default.DarkMode
+                ThemeMode.LIGHT -> Icons.Default.LightMode
+                ThemeMode.AMOLED -> Icons.Default.Contrast
+            },
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = when (mode) {
+                ThemeMode.SYSTEM -> stringResource(R.string.theme_mode_system)
+                ThemeMode.DARK -> stringResource(R.string.theme_mode_dark)
+                ThemeMode.LIGHT -> stringResource(R.string.theme_mode_light)
+                ThemeMode.AMOLED -> stringResource(R.string.theme_mode_amoled)
+            },
+            maxLines = 1,
+            softWrap = false
+        )
+    }
 }

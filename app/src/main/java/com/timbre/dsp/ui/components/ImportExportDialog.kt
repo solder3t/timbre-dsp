@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +64,7 @@ fun ImportExportDialog(
     onImportPreset: (preset: EQPreset, saveToLibrary: Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var importText by remember { mutableStateOf("") }
     var presetName by remember { mutableStateOf("Imported Preset") }
@@ -101,10 +103,10 @@ fun ImportExportDialog(
                         }
                     }
                     presetName = fileName
-                    Toast.makeText(context, context.getString(R.string.import_file_loaded), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.import_file_loaded), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, context.getString(R.string.import_file_failed), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.import_file_failed), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -213,7 +215,7 @@ fun ImportExportDialog(
                                 val clip = clipboard.primaryClip
                                 if (clip != null && clip.itemCount > 0) {
                                     importText = clip.getItemAt(0).text.toString()
-                                    Toast.makeText(context, context.getString(R.string.toast_pasted_clipboard), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, resources.getString(R.string.toast_pasted_clipboard), Toast.LENGTH_SHORT).show()
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -242,7 +244,7 @@ fun ImportExportDialog(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("PEQ Configuration", exportedText)
                             clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, context.getString(R.string.msg_exported_copied), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.msg_exported_copied), Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

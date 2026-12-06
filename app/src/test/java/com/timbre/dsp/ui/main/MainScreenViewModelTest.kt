@@ -293,4 +293,44 @@ class DSPRepositoryTest {
     assertTrue(!com.timbre.dsp.data.api.UpdateChecker.isVersionNewer("1.0", "1.0"))
     assertTrue(!com.timbre.dsp.data.api.UpdateChecker.isVersionNewer("0.9", "1.0"))
   }
+
+  @Test
+  fun testPermissionStatusFlags() {
+    val defaultPerm = com.timbre.dsp.model.PermissionStatus()
+    assertFalse(defaultPerm.isEnhancedRoutingReady)
+    assertFalse(defaultPerm.isFullyConfigured)
+
+    val shizukuPerm = defaultPerm.copy(hasShizukuPermission = true, hasNotificationAccess = true)
+    assertTrue(shizukuPerm.isEnhancedRoutingReady)
+    assertTrue(shizukuPerm.isFullyConfigured)
+  }
+
+  @Test
+  fun testSettingsLegacyRootRoutingFallbackAndAudiogramRoundTrip() {
+    val legacyJson = """{"isEnabled":true,"routingMode":"ROOT","globalMixEnabled":true}"""
+    val parsed = com.timbre.dsp.data.SettingsRepository.parseFromJsonString(legacyJson)
+    assertEquals(com.timbre.dsp.model.RoutingMode.AUTO, parsed.routingMode)
+    assertTrue(parsed.globalMixEnabled)
+
+    val original = DSPSettings(
+      isEnabled = true,
+      globalMixEnabled = true,
+      channelBalance = -0.35f,
+      isMono = true,
+      hearingAudiogram = com.timbre.dsp.model.HearingAudiogram(
+        leftOffsets = mapOf(1000 to 3.5f, 4000 to -2.0f),
+        rightOffsets = mapOf(1000 to 1.5f),
+        isCalibrated = true
+      )
+    )
+    val serialized = com.timbre.dsp.data.SettingsRepository.toJsonString(original)
+    val roundTripped = com.timbre.dsp.data.SettingsRepository.parseFromJsonString(serialized)
+    assertTrue(roundTripped.globalMixEnabled)
+    assertEquals(-0.35f, roundTripped.channelBalance, 0.001f)
+    assertTrue(roundTripped.isMono)
+    assertTrue(roundTripped.hearingAudiogram.isCalibrated)
+    assertEquals(3.5f, roundTripped.hearingAudiogram.leftOffsets[1000]!!, 0.001f)
+    assertEquals(-2.0f, roundTripped.hearingAudiogram.leftOffsets[4000]!!, 0.001f)
+    assertEquals(1.5f, roundTripped.hearingAudiogram.rightOffsets[1000]!!, 0.001f)
+  }
 }

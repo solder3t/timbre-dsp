@@ -20,24 +20,25 @@ import dev.chrisbanes.haze.HazeState
 fun GlassmorphicCard(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    shape: Shape = RoundedCornerShape(16.dp),
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-    borderColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+    shape: Shape = RoundedCornerShape(24.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
     borderWidth: Dp = 1.dp,
+    tonalElevation: Dp = 1.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val gradientBorder = Brush.verticalGradient(
         colors = listOf(
-            borderColor.copy(alpha = 0.25f),
-            borderColor.copy(alpha = 0.05f)
+            borderColor.copy(alpha = 0.45f),
+            borderColor.copy(alpha = 0.12f)
         )
     )
 
     Surface(
-        modifier = modifier
-            .clip(shape),
+        modifier = modifier.clip(shape),
         shape = shape,
         color = containerColor,
+        tonalElevation = tonalElevation,
         border = BorderStroke(borderWidth, gradientBorder)
     ) {
         Box(content = content)
