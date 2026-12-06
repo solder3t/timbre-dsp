@@ -1,16 +1,31 @@
 <resources>
     <string name="app_name">Timbre</string>
+    <string name="app_brand_title">Timbre DSP</string>
 
     <!-- Navigation -->
     <string name="nav_equalizer">Equalizer</string>
     <string name="nav_effects">Effects</string>
     <string name="nav_sessions">Sessions</string>
-    <string name="nav_setup">Setup</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Foreground Service & Tile -->
+    <string name="notif_channel_name">Timbre DSP Engine</string>
+    <string name="notif_channel_desc">Maintains persistent real-time audio processing</string>
+    <string name="notif_status_active">Active • %1$s</string>
+    <string name="notif_status_bypassed">DSP Bypassed</string>
+    <string name="notif_action_prev">Prev</string>
+    <string name="notif_action_next">Next</string>
+    <string name="notif_action_bypass">Bypass</string>
+    <string name="notif_action_enable">Enable</string>
+    <string name="tile_active">Active</string>
+    <string name="tile_bypassed">Bypassed</string>
 
     <!-- Dashboard / Master Engine -->
-    <string name="dsp_engine_active">Timbre DSP Engine Active</string>
-    <string name="dsp_engine_bypassed">Timbre DSP Engine Bypassed</string>
+    <string name="dsp_engine_active">DSP Engine Active</string>
+    <string name="dsp_engine_bypassed">DSP Engine Bypassed</string>
     <string name="dsp_preset_summary">Preset: %1$s • %2$s dB Preamp</string>
+    <string name="dsp_quick_bypass">Bypass</string>
+    <string name="dsp_quick_enable">Enable</string>
 
     <!-- Device Banner & Routing -->
     <string name="device_speaker_builtin">Built-in Speaker (%1$s)</string>
@@ -20,44 +35,50 @@
     <string name="device_bluetooth_audio">Bluetooth Audio</string>
     <string name="device_external_output">External Output</string>
     <string name="device_auto_preset_bound">Auto-Preset: %1$s</string>
-    <string name="device_auto_routing_active">%1$s • Auto-routing active</string>
+    <string name="device_auto_routing_active">%1$s • Auto-routing ready</string>
     <string name="action_link_preset">Link Preset</string>
     <string name="action_linked">Linked</string>
     <string name="action_link_to_preset">Link to %1$s</string>
     <string name="action_unbind_device">Unbind Device Profile</string>
     <string name="routing_mode_banner">Routing: %1$s Mode</string>
-    <string name="routing_manage_operational">Tap to manage Shizuku / Root routing</string>
-    <string name="routing_configure_required">Tap to configure Shizuku, Root, or Notification access</string>
+    <string name="routing_manage_operational">Enhanced audio interception active • Tap to manage</string>
+    <string name="routing_configure_required">Standard session mode • Tap to configure Shizuku or Audio Setup</string>
 
     <!-- Acoustic Response & EQ Visualizer -->
     <string name="acoustic_response_curve">Acoustic Response Curve</string>
     <string name="mode_graphic_10">10-Band Graphic</string>
+    <string name="mode_parametric">Parametric EQ</string>
     <string name="mode_parametric_n">%1$d-Band Parametric</string>
     <string name="parametric_filters_header">Parametric Filters (%1$d)</string>
     <string name="action_add_band">Add Band</string>
     <string name="target_curve_title">Target Curve</string>
+    <string name="visualizer_enable_prompt">Enable Live FFT Spectrum</string>
+    <string name="visualizer_permission_rationale_title">Live Audio Visualizer</string>
+    <string name="visualizer_permission_rationale_desc">Timbre requests Microphone / Audio Visualization access solely to read real-time output FFT spectrum and stereo peak levels via Android\'s Visualizer API. No audio is ever recorded, stored, or transmitted.</string>
+    <string name="visualizer_grant_access">Allow Spectrum Access</string>
+    <string name="visualizer_drag_hint">Drag nodes on graph or double-tap slider to reset</string>
 
     <!-- Action Row -->
     <string name="action_ai_assistant">AI Assistant</string>
-    <string name="action_autoeq_profiles">AutoEq Profiles</string>
-    <string name="action_save_preset">Save Preset</string>
-    <string name="action_peace_import">Import / Export PEQ</string>
+    <string name="action_autoeq_profiles">AutoEq</string>
+    <string name="action_save_preset">Save</string>
+    <string name="action_peace_import">Import / Export</string>
     <string name="action_reset_flat">Reset Flat</string>
 
     <!-- Preset Library -->
     <string name="preset_library_title">Preset Library</string>
 
     <!-- Effects Screen -->
-    <string name="effects_master_title">DSP Master Engine</string>
+    <string name="effects_master_title">Dynamics &amp; Acoustics</string>
     <string name="effects_master_device">Timbre Master Output</string>
-    <string name="effects_master_active">Active Processing Pipeline</string>
-    <string name="effects_master_bypassed">Bypassed</string>
+    <string name="effects_master_active">Active 64-Bit Processing Pipeline</string>
+    <string name="effects_master_bypassed">Processing Bypassed</string>
 
-    <string name="effects_section_dynamics">Limiter &amp; Auto-Preamp</string>
+    <string name="effects_section_dynamics">Preamp, Headroom &amp; Limiter</string>
     <string name="effects_auto_preamp_title">Auto-Preamp Headroom</string>
-    <string name="effects_auto_preamp_desc">Automatically offsets EQ band peaks to prevent digital clipping / distortion</string>
+    <string name="effects_auto_preamp_desc">Automatically offsets EQ band peaks to prevent digital clipping</string>
     <string name="effects_limiter_title">Dynamic Output Limiter</string>
-    <string name="effects_limiter_desc">Prevents output saturation and inter-sample peaks at high listening volumes</string>
+    <string name="effects_limiter_desc">Prevents output saturation and inter-sample peaks at high volumes</string>
     <string name="effects_threshold">Threshold</string>
     <string name="effects_release">Release</string>
 
@@ -86,11 +107,13 @@
     <string name="effects_hearing_desc">Calibrated frequency compensation tailored to your personal hearing thresholds</string>
     <string name="effects_perform_hearing_test">Perform Hearing Test</string>
     <string name="effects_retake_hearing_test">Retake Hearing Test</string>
-    <string name="effects_calibrated_profile">Calibrated Compensation Profile Active</string>
+    <string name="effects_reset_hearing">Clear Calibration</string>
+    <string name="effects_calibrated_profile">Calibrated Left/Right Compensation Active</string>
 
     <string name="effects_section_channel_routing">Channel Balance &amp; Routing</string>
     <string name="effects_balance_title">Left / Right Balance</string>
     <string name="effects_balance_desc">Independent left and right channel gain attenuation</string>
+    <string name="effects_balance_center">Reset Center</string>
     <string name="effects_label_left">L</string>
     <string name="effects_label_center">Center</string>
     <string name="effects_label_right">R</string>
@@ -98,72 +121,80 @@
     <string name="effects_force_mono_desc">Sums stereo channels into a single mono output (useful for single-earbud listening)</string>
 
     <!-- Sessions Screen -->
-    <string name="sessions_header_title">Audio Session Interception</string>
+    <string name="sessions_header_title">Audio Sessions</string>
     <string name="sessions_header_subtitle">Active Player Interception</string>
     <string name="sessions_rescan">Rescan</string>
-    <string name="sessions_active_header">Active Intercepted Audio Sessions (%1$d)</string>
+    <string name="sessions_active_header">Active Audio Sessions (%1$d)</string>
     <string name="sessions_no_active_title">No active audio sessions detected</string>
     <string name="sessions_no_active_desc">Start playing music in Spotify, YouTube Music, or Apple Music, or tap Rescan.</string>
-    <string name="sessions_count_format">Sessions: %1$d active audio pipeline</string>
-    <string name="sessions_configure_app_profiles_title">Configure Per-App Auto-Profiles (%1$d)</string>
+    <string name="sessions_count_format">%1$d active audio pipeline(s)</string>
+    <string name="sessions_configure_app_profiles_title">Per-App Auto-Profiles (%1$d)</string>
     <string name="sessions_add_rule">Add App Rule</string>
     <string name="sessions_delete_profile">Delete Profile</string>
+    <string name="sessions_studio_title">In-App Audio Test Studio</string>
+    <string name="sessions_studio_desc">Audition your EQ, crossfeed, bass boost, and convolution settings in real time through the native C++ DSP engine.</string>
+    <string name="sessions_studio_play">Play Test Signal</string>
+    <string name="sessions_studio_stop">Stop Test Signal</string>
+    <string name="sessions_studio_ab_active">DSP Active (Tap to A/B Bypass)</string>
+    <string name="sessions_studio_ab_bypassed">Bypassed (Tap to Enable DSP)</string>
+    <string name="sessions_signal_chord">Triad Chord</string>
+    <string name="sessions_signal_bass">Sub-Bass Pulse</string>
+    <string name="sessions_signal_pink">Pink Noise</string>
+    <string name="sessions_signal_sweep">20Hz-20kHz Sweep</string>
+    <string name="sessions_stream_count">%1$d active audio streams</string>
+    <string name="sessions_stream_single">Session #%1$d</string>
 
     <!-- Setup & Permissions Screen -->
-    <string name="setup_header_title">Audio Routing &amp; Privileges</string>
+    <string name="setup_header_title">Audio Setup &amp; Permissions</string>
     <string name="setup_header_subtitle">System Integration &amp; Engine Permissions</string>
-    <string name="perm_shizuku_title">Shizuku Shell Access</string>
-    <string name="perm_shizuku_desc">Provides privileged direct command-line access via the Shizuku API without requiring full root access.</string>
+    <string name="perm_shizuku_title">Shizuku Enhanced Mode</string>
+    <string name="perm_shizuku_desc">Optional non-root privileged session hook via the Shizuku app for intercepting all media streams.</string>
+    <string name="perm_shizuku_not_running">Shizuku is installed but the service is not running. Open Shizuku to start it.</string>
+    <string name="perm_shizuku_not_installed">Install Shizuku from Google Play for optional enhanced multi-app session interception without root.</string>
+    <string name="perm_shizuku_connected">Shizuku connected &amp; authorized</string>
     <string name="btn_grant_permission">Grant Permission</string>
     <string name="btn_grant_dump">Grant DUMP</string>
     <string name="btn_open_shizuku">Open Shizuku</string>
+    <string name="btn_get_shizuku">Get Shizuku</string>
     <string name="status_granted">Granted</string>
-
-    <string name="perm_root_title">Root Access (Superuser)</string>
-    <string name="perm_root_desc">Direct superuser su bridge for high-priority AudioFlinger dumpsys hooks.</string>
-    <string name="btn_request_root">Request Root</string>
     <string name="status_active">Active</string>
+    <string name="status_enabled">Enabled</string>
+    <string name="status_ignored">Unrestricted</string>
+
+    <string name="perm_visualizer_title">Live Spectrum Visualizer</string>
+    <string name="perm_visualizer_desc">Allows real-time FFT spectrum and stereo peak meters via Android Visualizer API. No audio is recorded.</string>
+    <string name="perm_visualizer_granted">Spectrum visualizer access granted</string>
 
     <string name="perm_notif_title">Notification Listener Access</string>
-    <string name="perm_notif_desc">Required for real-time media player detection (Spotify, YouTube, Tidal, etc.) to trigger per-app profiles.</string>
+    <string name="perm_notif_desc">Required for real-time media player detection (Spotify, YouTube Music, Tidal, etc.) to trigger per-app profiles.</string>
+    <string name="perm_notif_granted">Notification listener active for media session detection</string>
     <string name="btn_open_settings">Open Settings</string>
-    <string name="status_enabled">Enabled</string>
 
-    <string name="perm_battery_title">Battery Optimization</string>
-    <string name="perm_battery_desc">Exempt Timbre DSP from Android OEM background killing to prevent audio drops.</string>
-    <string name="btn_disable_optimization">Disable Optimization</string>
-    <string name="status_ignored">Ignored</string>
+    <string name="perm_battery_title">Background Battery Settings</string>
+    <string name="perm_battery_desc">Set Timbre to Unrestricted in system battery settings to prevent OEM background stops.</string>
+    <string name="perm_battery_granted">Battery optimization unrestricted for seamless DSP</string>
+    <string name="btn_battery_settings">Battery Settings</string>
 
     <string name="sleep_timer_title">Acoustic Sleep Timer</string>
-    <string name="sleep_timer_desc">Gradually fade out audio levels and pause media playback after a set duration.</string>
+    <string name="sleep_timer_desc">Automatically bypass the DSP engine after a set duration.</string>
     <string name="sleep_timer_running">Timer Running: %1$s</string>
-    <string name="btn_start_sleep_timer">Start Sleep Timer</string>
-    <string name="btn_cancel_timer">Cancel Timer</string>
+    <string name="btn_cancel_timer">Cancel</string>
 
-    <string name="adb_command_title">ADB Command (No Root / No Shizuku)</string>
-    <string name="adb_command_desc">If you do not have Root or Shizuku, run this one-time command from your PC via USB debugging:</string>
-    <string name="btn_copy_adb">Copy ADB Command</string>
+    <string name="adb_command_title">ADB Setup (Optional, No Shizuku)</string>
+    <string name="adb_command_desc">Alternatively, grant DUMP permission once from a computer via USB debugging:</string>
     <string name="msg_copied_clipboard">Command copied to clipboard!</string>
 
-    <string name="magisk_module_title">Systemless Magisk / KernelSU Module</string>
-    <string name="magisk_module_desc">Install Timbre DSP as a system-level audio effect module for global audio interception without audio glitches.</string>
-    <string name="btn_install_module">Install Module</string>
-
     <!-- Dialogs: AI Assistant -->
-    <string name="ai_dialog_title">AI Acoustic Tuning Assistant</string>
+    <string name="ai_dialog_title">AI Audio Assistant</string>
     <string name="ai_dialog_desc">Describe how you want your audio to sound in plain English, and our AI will translate it into a calibrated DSP preset.</string>
     <string name="ai_dialog_placeholder">e.g., \'Warm sound with punchy bass and silky vocals for jazz music\'</string>
-    <string name="ai_dialog_provider_label">Selected Provider</string>
-    <string name="ai_dialog_key_label">API Key (Stored securely on device)</string>
-    <string name="ai_dialog_url_label">Optional API Endpoint URL</string>
-    <string name="ai_dialog_btn_generate">Generate Acoustic Profile</string>
-    <string name="ai_dialog_applying">Applying AI Preset…</string>
-    <string name="ai_dialog_quick_prompts">Quick Prompts</string>
-    <string name="ai_prompt_bass">Bass Boost &amp; Warmth</string>
-    <string name="ai_prompt_vocals">Crisp Vocals &amp; Acoustic</string>
-    <string name="ai_prompt_harman">Harman Target Tuning</string>
-    <string name="ai_prompt_gaming">V-Shaped Gaming / Movies</string>
-    <string name="ai_prompt_lofi">Lo-Fi Vintage Chill</string>
+    <string name="ai_dialog_provider_label">AI Provider Configuration</string>
+    <string name="ai_dialog_ollama_url">Ollama Endpoint URL</string>
+    <string name="ai_dialog_provider_api_key">%1$s API Key (Encrypted on device)</string>
+    <string name="ai_dialog_acoustic_prompt">Acoustic Prompt</string>
+    <string name="btn_apply_to_dsp">Apply to DSP</string>
+    <string name="ai_dialog_engineering">Engineering…</string>
+    <string name="btn_generate">Generate</string>
 
     <!-- Dialogs: AutoEq -->
     <string name="autoeq_dialog_title">AutoEq Acoustic Profiles</string>
@@ -188,39 +219,42 @@
     <string name="dialog_delete_preset_title">Delete Custom Preset</string>
     <string name="dialog_delete_preset_message">Are you sure you want to delete preset \"%1$s\"? This cannot be undone.</string>
     <string name="btn_delete">Delete</string>
-    <string name="preset_deleted_toast">Preset \"%1$s\" deleted</string>
 
     <!-- Dialogs: Import / Export PEQ -->
     <string name="dialog_import_export_title">Import / Export PEQ Preset</string>
-    <string name="dialog_import_export_desc">Import Peace EQ, Equalizer APO, AutoEq, or JSON profiles, or export current settings.</string>
     <string name="tab_import_text">Import PEQ / Text</string>
     <string name="tab_export_settings">Export Configuration</string>
     <string name="dialog_paste_config_placeholder">Paste Peace EQ, AutoEq, GraphicEQ, or JSON configuration here…</string>
-    <string name="btn_choose_file">Select File from Device</string>
+    <string name="btn_choose_file">Select File</string>
     <string name="import_preview_detected">Detected: %1$d bands • Preamp: %2$.1f dB • Mode: %3$s</string>
     <string name="import_preview_invalid">No valid PEQ filters detected yet.</string>
     <string name="import_file_loaded">Loaded PEQ configuration from file</string>
     <string name="import_file_failed">Failed to read configuration file</string>
-    <string name="btn_import_preset">Apply Preset</string>
-    <string name="btn_import_and_save">Apply &amp; Save to Library</string>
+    <string name="btn_import_and_save">Apply &amp; Save</string>
     <string name="btn_copy_clipboard">Copy to Clipboard</string>
     <string name="msg_exported_copied">Settings copied to clipboard!</string>
+    <string name="import_input_label">PEQ / AutoEq / Peace / JSON Text</string>
+    <string name="export_output_label">Parametric EQ / Peace Format</string>
+    <string name="btn_paste">Paste</string>
+    <string name="toast_pasted_clipboard">Pasted from clipboard</string>
+    <string name="toast_copied_clipboard">Copied to clipboard</string>
 
     <!-- Dialogs: Add App Profile -->
     <string name="dialog_add_app_title">Add App Audio Profile</string>
-    <string name="dialog_add_app_desc">Select an installed media app to automatically assign an EQ preset when launched:</string>
     <string name="dialog_search_apps_placeholder">Search installed apps…</string>
-    <string name="dialog_select_preset_label">Select Preset: %1$s</string>
     <string name="btn_add_profile">Add Profile</string>
+    <string name="add_app_select_count">Select App (%1$d):</string>
+    <string name="add_app_assign_preset">Assign Audio Preset:</string>
+    <string name="add_app_media_badge">Media</string>
 
     <!-- Dialogs: Parametric Band Editor -->
-    <string name="dialog_param_title">Edit Parametric Filter Band</string>
     <string name="dialog_param_filter_type">Filter Type</string>
-    <string name="dialog_param_frequency">Frequency: %1$.1f Hz</string>
-    <string name="dialog_param_gain">Gain: %1$.1f dB</string>
-    <string name="dialog_param_q">Q Factor: %1$.2f</string>
+    <string name="dialog_param_edit_band">Edit Band #%1$d</string>
+    <string name="param_center_frequency">Center Frequency</string>
+    <string name="param_band_gain">Band Gain</string>
+    <string name="param_bandwidth_q">Bandwidth (Q Factor)</string>
+    <string name="param_band_active">Band Active</string>
     <string name="btn_delete_band">Delete Band</string>
-    <string name="btn_save_band">Save Band</string>
 
     <!-- General Common Buttons -->
     <string name="btn_cancel">Cancel</string>
@@ -229,20 +263,19 @@
     <string name="btn_apply">Apply</string>
 
     <!-- Settings Navigation & Screen -->
-    <string name="nav_settings">Settings</string>
     <string name="settings_header_title">Settings</string>
-    <string name="settings_header_subtitle">Appearance, DSP engine, permissions &amp; updates</string>
+    <string name="settings_header_subtitle">Appearance, DSP engine, permissions &amp; privacy</string>
 
     <string name="settings_section_appearance">Appearance &amp; Theme</string>
-    <string name="settings_section_appearance_subtitle">Theme mode, AMOLED black, accent color &amp; blur</string>
+    <string name="settings_section_appearance_subtitle">Theme mode, AMOLED black, Material You &amp; accent palette</string>
     <string name="settings_section_permissions">Audio Setup &amp; Permissions</string>
-    <string name="settings_section_permissions_subtitle">Shizuku, Root hooks, media notifications &amp; ADB</string>
+    <string name="settings_section_permissions_subtitle">Shizuku, Visualizer access, media notifications &amp; ADB</string>
     <string name="settings_section_engine">DSP Engine &amp; Audio Routing</string>
-    <string name="settings_section_engine_subtitle">Audio routing mode, peak limiter &amp; visualizer</string>
+    <string name="settings_section_engine_subtitle">Routing mode, global mix fallback, limiter &amp; visualizer</string>
     <string name="settings_section_backup">Sleep Timer &amp; Backup Suite</string>
     <string name="settings_section_backup_subtitle">Sleep timer, preset &amp; profile backup export/restore</string>
-    <string name="settings_section_about">App Info &amp; Updates</string>
-    <string name="settings_section_about_subtitle">v%1$s • Check for updates &amp; source code</string>
+    <string name="settings_section_about">App Info, Privacy &amp; Updates</string>
+    <string name="settings_section_about_subtitle">v%1$s • Privacy policy, release info &amp; source code</string>
 
     <!-- Theme & Appearance -->
     <string name="theme_mode_title">Theme Mode</string>
@@ -253,87 +286,59 @@
     <string name="theme_dynamic_title">Material You Dynamic Color</string>
     <string name="theme_dynamic_desc">Extract accent palette from system wallpaper (Android 12+)</string>
     <string name="theme_accent_title">Accent Color Palette</string>
-    <string name="theme_blur_title">Frosted Glass Blur</string>
-    <string name="theme_blur_desc">Render real-time Haze backdrop blur behind cards and bars</string>
 
     <!-- DSP Engine Settings -->
     <string name="engine_routing_title">Audio Routing Mode</string>
     <string name="engine_routing_desc">Method used to capture and process system media streams</string>
+    <string name="engine_global_mix_title">Global Output Mix (Session 0)</string>
+    <string name="engine_global_mix_desc">Experimental fallback that attaches DSP to the system output mix when players don\'t broadcast audio sessions</string>
     <string name="engine_limiter_title">Headroom Peak Limiter</string>
     <string name="engine_limiter_desc">Prevent digital clipping and inter-sample distortion</string>
     <string name="engine_visualizer_title">Live Audio Visualizer</string>
-    <string name="engine_visualizer_desc">Process FFT magnitude spectrum in real time</string>
+    <string name="engine_visualizer_desc">Process FFT magnitude spectrum and VU meters in real time</string>
 
-    <!-- Updates & About -->
+    <!-- Updates, Privacy & About -->
     <string name="btn_check_updates">Check for Updates</string>
     <string name="update_checking">Checking GitHub for latest release…</string>
-    <string name="update_available_title">Update Available!</string>
+    <string name="update_available_title">Update Available</string>
     <string name="update_up_to_date">Timbre is up to date (v%1$s)</string>
     <string name="update_error">Could not reach GitHub Releases API</string>
-    <string name="btn_download_update">Download APK</string>
-    <string name="btn_view_github">View on GitHub</string>
-    <string name="about_app_desc">High-Fidelity Audio DSP &amp; Parametric Equalizer for Android</string>
+    <string name="btn_view_github">Release Notes</string>
     <string name="about_tagline">Audiophile-grade system equalizer &amp; real-time DSP pipeline</string>
-    <string name="about_github_title">Source Code &amp; Releases</string>
+    <string name="about_github_title">Source Code &amp; Documentation</string>
     <string name="about_github_desc">github.com/solder3t/timbre-dsp</string>
     <string name="about_issues_title">Report an Issue</string>
     <string name="about_issues_desc">Submit bugs, feature requests, or device measurements</string>
+    <string name="about_privacy_title">Privacy &amp; Data Safety</string>
+    <string name="about_privacy_desc">On-device processing, zero telemetry, encrypted local API keys</string>
     <string name="about_section_engine_specs">Engine Architecture</string>
-    <string name="about_engine_pipeline">64-Bit Float SIMD Audio Pipeline</string>
-    <string name="about_engine_pipeline_desc">Zero-latency biquad filtering with NEON/AVX acceleration</string>
+    <string name="about_engine_pipeline">64-Bit Float &amp; NEON SIMD Pipeline</string>
+    <string name="about_engine_pipeline_desc">Zero-latency biquad filtering with ARM NEON acceleration</string>
     <string name="about_engine_peq">Parametric &amp; Graphic EQ</string>
     <string name="about_engine_peq_desc">10-band graphic &amp; multi-band parametric biquad filters</string>
     <string name="about_engine_autoeq">AutoEq Calibration Database</string>
     <string name="about_engine_autoeq_desc">Pre-calibrated profiles for headphones, IEMs &amp; speakers</string>
-    <string name="about_engine_convolution">FFT Convolution Engine</string>
-    <string name="about_engine_convolution_desc">True stereo room impulse responses (.wav/.irs) &amp; crossfeed</string>
+    <string name="about_engine_convolution">Time-Domain NEON Convolution</string>
+    <string name="about_engine_convolution_desc">True stereo room impulse responses (.wav/.irs) &amp; BS2B crossfeed</string>
     <string name="about_section_credits">Contributors &amp; Credits</string>
-    <string name="about_author_title">Lead Developer</string>
     <string name="about_author_name">solder3t</string>
     <string name="about_author_desc">Creator and maintainer of Timbre DSP</string>
     <string name="about_special_thanks">Special Thanks &amp; Open Source</string>
     <string name="about_thanks_autoeq">AutoEq (Jaakko Pasanen)</string>
     <string name="about_thanks_autoeq_desc">Headphone &amp; earphone acoustic measurement database</string>
     <string name="about_thanks_shizuku">Shizuku (RikkaApps)</string>
-    <string name="about_thanks_shizuku_desc">Elevated binder bridge for non-root audio hook</string>
+    <string name="about_thanks_shizuku_desc">Elevated binder bridge for non-root audio session hook</string>
     <string name="about_thanks_haze">Haze (Chris Banes)</string>
     <string name="about_thanks_haze_desc">Frosted glass backdrop blur for Jetpack Compose</string>
     <string name="about_license_title">Open Source License</string>
-    <string name="about_license_desc">GNU General Public License v3.0 • Free &amp; Open Source</string>
+    <string name="about_license_desc">Apache License 2.0 • Free &amp; Open Source</string>
     <string name="about_copyright">© 2026 Timbre DSP • Crafted for Audiophiles</string>
+    <string name="privacy_policy_body">• Local Audio Processing: All equalizer, bass boost, crossfeed, and convolution processing runs 100% locally on your device.\n\n• Microphone / Visualizer Permission: Used solely by Android\'s Visualizer API to render real-time FFT spectrum and VU meters. Audio is never recorded, stored, or uploaded.\n\n• Notification Access: Used locally to detect active media players and apply your per-app EQ rules.\n\n• AI Assistant (Optional): Only sends your text prompt and current EQ values when you explicitly press Generate, using your own API key encrypted with Android KeyStore.</string>
 
     <!-- Visualizer & EQ Graph -->
     <string name="visualizer_current_eq">Current EQ</string>
     <string name="visualizer_target_curve">Target Curve</string>
     <string name="visualizer_target_curve_label">Target: %1$s</string>
-
-    <!-- Dialogs: AI Assistant Extra -->
-    <string name="ai_dialog_ollama_url">Ollama Endpoint URL</string>
-    <string name="ai_dialog_provider_api_key">%1$s API Key</string>
-    <string name="ai_dialog_acoustic_prompt">Acoustic Prompt</string>
-    <string name="btn_apply_to_dsp">Apply to DSP</string>
-    <string name="ai_dialog_engineering">Engineering…</string>
-    <string name="btn_generate">Generate</string>
-
-    <!-- Dialogs: Parametric Band Editor Extra -->
-    <string name="dialog_param_edit_band">Edit Band #%1$d</string>
-    <string name="param_center_frequency">Center Frequency</string>
-    <string name="param_band_gain">Band Gain</string>
-    <string name="param_bandwidth_q">Bandwidth (Q Factor)</string>
-    <string name="param_band_active">Band Active</string>
-
-    <!-- Import / Export Labels -->
-    <string name="import_input_label">PEQ / AutoEq / Peace / JSON Text</string>
-    <string name="export_output_label">Parametric EQ / Peace Format</string>
-    <string name="btn_paste">Paste</string>
-    <string name="toast_pasted_clipboard">Pasted from clipboard</string>
-    <string name="toast_copied_clipboard">Command copied to clipboard</string>
-
-    <!-- Magisk Installer Dialog -->
-    <string name="magisk_dialog_title">Magisk / KernelSU Root Engine</string>
-    <string name="btn_export_magisk_zip">Export Magisk Module .zip</string>
-    <string name="btn_flash_root_shell">Flash Directly via Root Shell</string>
-    <string name="toast_exported_downloads">Exported to Downloads</string>
 
     <!-- Hearing Test Wizard -->
     <string name="hearing_test_title">Hearing Threshold Test</string>
@@ -343,7 +348,6 @@
     <string name="sessions_auto_profile_tag">Auto-Profile</string>
 
     <!-- Settings Extra & Toasts -->
-    <string name="btn_grant_dump_su">Grant DUMP via SU</string>
     <string name="btn_open_sound_settings">Open System Sound Settings</string>
     <string name="toast_could_not_open_sound_settings">Could not open sound settings</string>
     <string name="mins_format">%1$dm</string>
@@ -351,7 +355,6 @@
     <string name="backup_suite_desc">Export/import all custom presets, device profiles, &amp; app rules</string>
     <string name="btn_export_backup">Export Backup</string>
     <string name="btn_restore_backup">Restore</string>
-    <string name="app_version_format">Timbre DSP v%1$s</string>
     <string name="toast_backup_exported">Configuration backup exported!</string>
     <string name="toast_backup_export_failed">Export failed</string>
     <string name="toast_backup_restored">Configuration restored successfully!</string>
@@ -362,15 +365,17 @@
     <string name="toast_failed_ir">Failed to parse .wav / .irs file</string>
 
     <!-- Update Dialog Extra -->
-    <string name="update_new_version_format">New Version: v%1$s</string>
-    <string name="update_current_version_format">Current: v%1$s</string>
+    <string name="update_new_version_format">Latest Version: v%1$s</string>
+    <string name="update_current_version_format">Installed: v%1$s</string>
     <string name="update_release_notes_label">Release Notes:</string>
     <string name="update_default_notes">Performance improvements and bug fixes.</string>
     <string name="update_download_and_install">Download &amp; Install</string>
+    <string name="update_open_release_page">Open Release Page</string>
     <string name="update_install_now">Install APK</string>
     <string name="update_downloading">Downloading update…</string>
     <string name="update_progress_format">%1$.1f MB / %2$.1f MB (%3$d%%)</string>
-    <string name="update_download_complete">Download complete. Starting package installer…</string>
+    <string name="update_download_complete">Download complete. Ready to install.</string>
     <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_permission_required">Allow installing unknown apps, then tap Install APK.</string>
     <string name="btn_cancel_download">Cancel Download</string>
 </resources>
