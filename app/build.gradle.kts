@@ -19,6 +19,7 @@ val hasReleaseKeystore = (keystorePropertiesFile != null).also { exists ->
 android {
     namespace = "com.timbre.dsp"
     compileSdk = 37
+    ndkVersion = "30.0.16248370"
 
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -46,13 +47,8 @@ android {
         applicationId = "com.timbre.dsp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.2.6"
-        externalNativeBuild {
-            cmake {
-                cppFlags += "-std=c++20"
-            }
-        }
+        versionCode = 7
+        versionName = "2.0"
     }
 
     externalNativeBuild {
@@ -64,7 +60,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -88,6 +88,9 @@ android {
     }
 
     packaging {
+      jniLibs {
+        useLegacyPackaging = false
+      }
       resources {
         excludes += "/META-INF/{AL2.0,LGPL2.1}"
       }
@@ -103,9 +106,7 @@ kotlin {
 }
 
 dependencies {
-  val composeBom = platform(libs.androidx.compose.bom)
-  implementation(composeBom)
-  androidTestImplementation(composeBom)
+  implementation(platform(libs.androidx.compose.bom))
 
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
