@@ -5,7 +5,7 @@ enum class RoutingMode {
     STANDALONE,
     BROADCAST,
     SHIZUKU,
-    ROOT
+    ROOT // Kept only for legacy settings/backup deserialization compatibility
 }
 
 enum class EQMode {
@@ -96,29 +96,32 @@ data class AppProfile(
 )
 
 data class HearingAudiogram(
-    val leftOffsets: Map<Int, Float> = emptyMap(), // Frequency (Hz) -> Gain Offset (dB)
+    val leftOffsets: Map<Int, Float> = emptyMap(),
     val rightOffsets: Map<Int, Float> = emptyMap(),
     val isCalibrated: Boolean = false
 )
 
 data class PermissionStatus(
+    val isShizukuInstalled: Boolean = false,
     val isShizukuRunning: Boolean = false,
     val hasShizukuPermission: Boolean = false,
-    val isRootAvailable: Boolean = false,
-    val hasRootPermission: Boolean = false,
     val hasDumpPermission: Boolean = false,
     val hasNotificationAccess: Boolean = false,
     val isBatteryOptimizationIgnored: Boolean = false,
     val hasPostNotificationPermission: Boolean = false,
     val hasRecordAudioPermission: Boolean = false
 ) {
+    val isEnhancedRoutingReady: Boolean
+        get() = hasShizukuPermission || hasDumpPermission
+
     val isFullyConfigured: Boolean
-        get() = (hasShizukuPermission || hasRootPermission || hasDumpPermission) && hasNotificationAccess
+        get() = (hasShizukuPermission || hasDumpPermission) && hasNotificationAccess
 }
 
 data class DSPSettings(
     val isEnabled: Boolean = true,
     val routingMode: RoutingMode = RoutingMode.AUTO,
+    val globalMixEnabled: Boolean = false,
     val eqMode: EQMode = EQMode.GRAPHIC_10,
     val currentPresetId: String = "flat",
     val preampGain: Float = 0f,
@@ -138,7 +141,7 @@ data class DSPSettings(
     val convolutionWetDry: Float = 0.5f,
     val activeConvolutionId: String = "studio_room",
     val limiterEnabled: Boolean = true,
-    val channelBalance: Float = 0f, // -1.0 (Left) to +1.0 (Right)
+    val channelBalance: Float = 0f,
     val isMono: Boolean = false,
     val isVisualizerEnabled: Boolean = true,
     val hearingAudiogram: HearingAudiogram = HearingAudiogram()

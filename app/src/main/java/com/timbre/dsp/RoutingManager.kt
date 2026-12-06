@@ -2,8 +2,6 @@ package com.timbre.dsp
 
 import android.content.Context
 import android.util.Log
-import com.timbre.dsp.audio.AudioEffectManager
-import com.timbre.dsp.audio.AudioSessionTracker
 import com.timbre.dsp.model.RoutingMode
 import com.timbre.dsp.permission.PermissionManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,54 +15,56 @@ data class RoutingStatus(
     val isOperational: Boolean = false
 )
 
-class RoutingManager(private val context: Context) {
+class RoutingManager(context: Context, private val permissionManager: PermissionManager = PermissionManager(context)) {
 
-    private val permissionManager = PermissionManager(context)
     private val _status = MutableStateFlow(RoutingStatus())
     val status: StateFlow<RoutingStatus> = _status.asStateFlow()
 
-    fun initialize() {
+    fun initialize(desiredMode: RoutingMode = RoutingMode.AUTO, globalMixEnabled: Boolean = false) {
         permissionManager.refreshStatus()
-        evaluateRoutingMode(RoutingMode.AUTO)
+        evaluateRoutingMode(desiredMode, globalMixEnabled)
     }
 
-    fun setMode(mode: RoutingMode) {
-        evaluateRoutingMode(mode)
+    fun setMode(mode: RoutingMode, globalMixEnabled: Boolean = false) {
+        evaluateRoutingMode(mode, globalMixEnabled)
     }
 
-    private fun evaluateRoutingMode(desiredMode: RoutingMode) {
+    fun evaluateRoutingMode(desiredMode: RoutingMode, globalMixEnabled: Boolean = false) {
         val perm = permissionManager.status.value
-        val effective = when (desiredMode) {
+        val normalizedDesired = if (desiredMode == RoutingMode.ROOT) RoutingMode.AUTO else desiredMode
+
+        val effective = when (normalizedDesired) {
             RoutingMode.AUTO -> {
                 when {
-                    perm.hasRootPermission -> RoutingMode.ROOT
                     perm.hasShizukuPermission || perm.hasDumpPermission -> RoutingMode.SHIZUKU
-                    perm.hasNotificationAccess -> RoutingMode.BROADCAST
+                    perm.hasNotificationAccess || globalMixEnabled -> RoutingMode.BROADCAST
                     else -> RoutingMode.STANDALONE
                 }
             }
-            RoutingMode.ROOT -> if (perm.hasRootPermission) RoutingMode.ROOT else RoutingMode.STANDALONE
             RoutingMode.SHIZUKU -> if (perm.hasShizukuPermission || perm.hasDumpPermission) RoutingMode.SHIZUKU else RoutingMode.STANDALONE
-            RoutingMode.BROADCAST -> if (perm.hasNotificationAccess) RoutingMode.BROADCAST else RoutingMode.STANDALONE
-            RoutingMode.STANDALONE -> RoutingMode.STANDALONE
+            RoutingMode.BROADCAST -> RoutingMode.BROADCAST
+            RoutingMode.STANDALONE, RoutingMode.ROOT -> RoutingMode.STANDALONE
         }
 
         val desc = when (effective) {
-            RoutingMode.ROOT -> "Root Access Active: System-Wide DSP & AudioFlinger Hook Enabled"
-            RoutingMode.SHIZUKU -> "Shizuku Active: High-Privilege AudioFlinger Session Hook Enabled"
-            RoutingMode.BROADCAST -> "Notification / Broadcast Mode: Tracking Open Audio Sessions"
-            RoutingMode.STANDALONE -> "Standalone Mode: Ready for permissions or In-App testing"
-            RoutingMode.AUTO -> "Auto Selected"
+            RoutingMode.SHIZUKU -> "Shizuku / DUMP Active: System Audio Session Interception Ready"
+            RoutingMode.BROADCAST -> if (globalMixEnabled) {
+                "Session Broadcast + Global Output Mix Active"
+            } else {
+                "Session Broadcast Mode: Auto-attaches to compatible media players"
+            }
+            RoutingMode.STANDALONE -> "Standard Session Mode: Listening for compatible audio players & In-App Studio"
+            RoutingMode.AUTO, RoutingMode.ROOT -> "Auto Routing"
         }
 
         _status.value = RoutingStatus(
-            selectedMode = desiredMode,
+            selectedMode = normalizedDesired,
             effectiveMode = effective,
             statusDescription = desc,
             isOperational = effective != RoutingMode.STANDALONE
         )
 
-        Log.i(TAG, "Routing mode configured: selected=$desiredMode, effective=$effective")
+        Log.i(TAG, "Routing configured: selected=$normalizedDesired, effective=$effective")
     }
 
     companion object {

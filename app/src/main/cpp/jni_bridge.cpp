@@ -24,10 +24,24 @@ Java_com_timbre_dsp_DSPEngine_destroyEngine(JNIEnv* env, jobject /* this */, jlo
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_timbre_dsp_DSPEngine_processBuffer(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloatArray buffer, jint numSamples) {
+Java_com_timbre_dsp_DSPEngine_setEnabled(JNIEnv* env, jobject /* this */, jlong engineHandle, jboolean enabled) {
     if (engineHandle == 0) return;
     auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
-    
+    engine->setEnabled(enabled);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setSampleRate(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloat sampleRate) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setSampleRate(sampleRate);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_processBuffer(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloatArray buffer, jint numSamples) {
+    if (engineHandle == 0 || buffer == nullptr) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+
     jfloat* cBuffer = env->GetFloatArrayElements(buffer, nullptr);
     if (cBuffer == nullptr) return;
 
@@ -38,7 +52,7 @@ Java_com_timbre_dsp_DSPEngine_processBuffer(JNIEnv* env, jobject /* this */, jlo
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_timbre_dsp_DSPEngine_processStereoBuffer(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloatArray left, jfloatArray right, jint numSamples) {
-    if (engineHandle == 0) return;
+    if (engineHandle == 0 || left == nullptr || right == nullptr) return;
     auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
 
     jfloat* cLeft = env->GetFloatArrayElements(left, nullptr);
@@ -56,10 +70,30 @@ Java_com_timbre_dsp_DSPEngine_processStereoBuffer(JNIEnv* env, jobject /* this *
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_processInterleavedStereoBuffer(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloatArray buffer, jint numFrames) {
+    if (engineHandle == 0 || buffer == nullptr) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+
+    jfloat* cBuffer = env->GetFloatArrayElements(buffer, nullptr);
+    if (cBuffer == nullptr) return;
+
+    engine->processInterleavedStereo(cBuffer, numFrames);
+
+    env->ReleaseFloatArrayElements(buffer, cBuffer, 0);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_timbre_dsp_DSPEngine_setBandGain(JNIEnv* env, jobject /* this */, jlong engineHandle, jint index, jfloat gain) {
     if (engineHandle == 0) return;
     auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
     engine->setBandGain(index, gain);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setBandCount(JNIEnv* env, jobject /* this */, jlong engineHandle, jint count) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setBandCount(count);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -95,6 +129,34 @@ Java_com_timbre_dsp_DSPEngine_setCrossfeed(JNIEnv* env, jobject /* this */, jlon
     if (engineHandle == 0) return;
     auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
     engine->setCrossfeed(enabled, strength);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setClarity(JNIEnv* env, jobject /* this */, jlong engineHandle, jboolean enabled, jfloat gainDb) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setClarity(enabled, gainDb);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setVirtualizer(JNIEnv* env, jobject /* this */, jlong engineHandle, jboolean enabled, jfloat strength) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setVirtualizer(enabled, strength);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setChannelBalance(JNIEnv* env, jobject /* this */, jlong engineHandle, jfloat balance) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setChannelBalance(balance);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_timbre_dsp_DSPEngine_setMono(JNIEnv* env, jobject /* this */, jlong engineHandle, jboolean isMono) {
+    if (engineHandle == 0) return;
+    auto* engine = reinterpret_cast<dsp::Engine*>(engineHandle);
+    engine->setMono(isMono);
 }
 
 extern "C" JNIEXPORT void JNICALL

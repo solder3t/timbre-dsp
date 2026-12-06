@@ -33,6 +33,11 @@ class AppProfileManager private constructor(private val context: Context) {
         loadProfiles()
     }
 
+    fun reloadProfiles() {
+        appProfiles.clear()
+        loadProfiles()
+    }
+
     private fun loadProfiles() {
         val savedJson = prefs.getString(KEY_PROFILES_JSON, null)
         if (savedJson != null) {

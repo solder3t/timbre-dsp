@@ -52,7 +52,7 @@ object AiEqAssistant {
             }
 
             Audio Engineering Rules:
-            1. Headroom Safety: Always provide negative preamp if any positive gain boost is applied (\(\text{preamp} \le -\max(\text{gains})\)).
+            1. Headroom Safety: Always provide negative preamp if any positive gain boost is applied (preamp <= -max(gains)).
             2. Spectral Cleanliness: Prefer surgical cuts and moderate boosts (+1dB to +4.5dB) over extreme boosts to avoid distortion and phase smears.
             3. Target Curve Alignment: If asked for "Harman", "IEF Neutral", "Warm", "Punchy", "V-Shaped", or a specific headphone model, apply accurate acoustic compensation curves.
             4. FORMAT: Return ONLY the JSON object. No Markdown code fences, no conversational text.

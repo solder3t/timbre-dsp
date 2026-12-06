@@ -48,16 +48,28 @@ void Biquad::setPeakGain(double peakGaindB) {
 
 void Biquad::setSampleRate(double sampleRate) {
     this->sampleRate = (sampleRate > 8000.0) ? sampleRate : 48000.0;
+    if (this->Fc > this->sampleRate * 0.499) {
+        this->Fc = this->sampleRate * 0.499;
+    }
     calculateCoefficients();
 }
 
 void Biquad::calculateCoefficients() {
+    if ((type == BiquadType::PEAK || type == BiquadType::LOWSHELF || type == BiquadType::HIGHSHELF)
+        && std::fabs(peakGain) < 0.001) {
+        a0 = 1.0;
+        a1 = 0.0;
+        a2 = 0.0;
+        b1 = 0.0;
+        b2 = 0.0;
+        return;
+    }
+
     double w0 = 2.0 * M_PI * Fc / sampleRate;
     double cosw0 = cos(w0);
     double sinw0 = sin(w0);
     double alpha = sinw0 / (2.0 * Q);
     double A = pow(10.0, peakGain / 40.0);
-    double norm = 1.0;
 
     double b0_val = 1.0, b1_val = 0.0, b2_val = 0.0;
     double a0_val = 1.0, a1_val = 0.0, a2_val = 0.0;
@@ -130,7 +142,7 @@ void Biquad::calculateCoefficients() {
         }
     }
 
-    norm = 1.0 / a0_val;
+    double norm = 1.0 / a0_val;
     a0 = b0_val * norm;
     a1 = b1_val * norm;
     a2 = b2_val * norm;
@@ -139,10 +151,15 @@ void Biquad::calculateCoefficients() {
 }
 
 float Biquad::process(float in) {
+    if (a0 == 1.0 && a1 == 0.0 && a2 == 0.0 && b1 == 0.0 && b2 == 0.0) {
+        return in;
+    }
     double out = in * a0 + z1;
     z1 = in * a1 + z2 - b1 * out;
     z2 = in * a2 - b2 * out;
-    return (float)out;
+    if (std::fabs(z1) < 1e-24) z1 = 0.0;
+    if (std::fabs(z2) < 1e-24) z2 = 0.0;
+    return static_cast<float>(out);
 }
 
 } // namespace dsp

@@ -8,9 +8,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.timbre.dsp.model.AudioSessionInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,12 +27,13 @@ import java.util.regex.Pattern
 class AudioSessionTracker private constructor(private val context: Context) {
 
     private val sessionsMap = ConcurrentHashMap<Int, AudioSessionInfo>()
+    private val dumpsysSessionIds = ConcurrentHashMap.newKeySet<Int>()
     private val _activeSessions = MutableStateFlow<List<AudioSessionInfo>>(emptyList())
     val activeSessions: StateFlow<List<AudioSessionInfo>> = _activeSessions.asStateFlow()
 
     private val effectManager = AudioEffectManager.getInstance(context)
     private val appProfileManager = AppProfileManager.getInstance(context)
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
@@ -64,13 +67,12 @@ class AudioSessionTracker private constructor(private val context: Context) {
                     val currentSids = mutableSetOf<Int>()
 
                     for (config in configs) {
-                        // Check if actively playing (API 29+) or valid audio configuration
                         val isPlaying = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             try {
                                 val stateMethod = AudioPlaybackConfiguration::class.java.getDeclaredMethod("getPlayerState")
                                 stateMethod.isAccessible = true
                                 val state = stateMethod.invoke(config) as? Int
-                                state == null || state == 2 // 2 = AudioPlaybackConfiguration.PLAYER_STATE_STARTED
+                                state == null || state == 2
                             } catch (e: Throwable) {
                                 true
                             }
@@ -89,8 +91,7 @@ class AudioSessionTracker private constructor(private val context: Context) {
                         }
                     }
 
-                    // Remove sessions that ended or stopped
-                    val toRemove = sessionsMap.keys.filter { it !in currentSids && it > 0 }
+                    val toRemove = sessionsMap.keys.filter { it !in currentSids && it !in dumpsysSessionIds && it > 0 }
                     for (sid in toRemove) {
                         onSessionClosed(sid)
                     }
@@ -110,12 +111,13 @@ class AudioSessionTracker private constructor(private val context: Context) {
         if (packageName.isBlank() || packageName in ignoredPackages) return true
         val lower = packageName.lowercase()
         return lower.startsWith("com.samsung.android.app.clockpack") ||
-               lower.startsWith("com.android.systemui") ||
-               lower == "android" ||
-               lower.contains("soundalive") ||
-               lower == context.packageName.lowercase()
+            lower.startsWith("com.android.systemui") ||
+            lower == "android" ||
+            lower.contains("soundalive") ||
+            lower == context.packageName.lowercase()
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun extractSessionId(config: AudioPlaybackConfiguration): Int {
         return try {
             val method = AudioPlaybackConfiguration::class.java.getDeclaredMethod("getAudioSessionId")
@@ -126,6 +128,7 @@ class AudioSessionTracker private constructor(private val context: Context) {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun resolvePackageNameForConfig(config: AudioPlaybackConfiguration): String {
         return try {
             val uidMethod = AudioPlaybackConfiguration::class.java.getDeclaredMethod("getClientUid")
@@ -158,6 +161,7 @@ class AudioSessionTracker private constructor(private val context: Context) {
     }
 
     fun onSessionClosed(sessionId: Int) {
+        dumpsysSessionIds.remove(sessionId)
         if (sessionsMap.remove(sessionId) != null) {
             updateState()
             effectManager.releaseEffectForSession(sessionId)
@@ -180,24 +184,20 @@ class AudioSessionTracker private constructor(private val context: Context) {
 
     private suspend fun executeAudioFlingerDump(): String = withContext(Dispatchers.IO) {
         if (tryShizukuDump()) {
-            return@withContext runShizukuDump()
+            val shizukuOut = runShizukuDump()
+            if (shizukuOut.isNotBlank()) return@withContext shizukuOut
         }
 
-        try {
-            val process = Runtime.getRuntime().exec(arrayOf("dumpsys", "media.audio_flinger"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val text = reader.readText()
-            process.waitFor()
-            if (text.isNotBlank()) return@withContext text
-        } catch (e: Exception) {}
-
-        try {
-            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "dumpsys media.audio_flinger"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val text = reader.readText()
-            process.waitFor()
-            if (text.isNotBlank()) return@withContext text
-        } catch (e: Exception) {}
+        if (context.checkSelfPermission(android.Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val process = Runtime.getRuntime().exec(arrayOf("dumpsys", "media.audio_flinger"))
+                val text = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
+                process.waitFor()
+                if (text.isNotBlank()) return@withContext text
+            } catch (e: Exception) {
+                Log.d(TAG, "Direct dumpsys failed", e)
+            }
+        }
 
         ""
     }
@@ -221,8 +221,7 @@ class AudioSessionTracker private constructor(private val context: Context) {
             method.isAccessible = true
             val process = method.invoke(null, arrayOf("dumpsys", "media.audio_flinger"), null, null) as? java.lang.Process
             if (process != null) {
-                val reader = BufferedReader(InputStreamReader(process.inputStream))
-                val text = reader.readText()
+                val text = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
                 process.waitFor()
                 text
             } else {
@@ -237,13 +236,12 @@ class AudioSessionTracker private constructor(private val context: Context) {
     private fun parseAndRegisterSessions(dumpText: String) {
         val discoveredSessions = mutableMapOf<Int, String>()
 
-        // 1. Table format: pid/uid session port -> e.g. "2498/ 10053 4849 3496"
         val tablePattern = Pattern.compile("(\\d+)\\s*/\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)")
         val tableMatcher = tablePattern.matcher(dumpText)
         while (tableMatcher.find()) {
             val uid = tableMatcher.group(2)?.toIntOrNull() ?: 0
             val sid = tableMatcher.group(3)?.toIntOrNull() ?: 0
-            if (sid > 0 && uid >= 10000) { // Only user application UIDs (ignore system daemon UIDs < 10000)
+            if (sid > 0 && uid >= 10000) {
                 val pkgs = context.packageManager.getPackagesForUid(uid)
                 val pkg = pkgs?.firstOrNull() ?: ""
                 if (pkg.isNotBlank() && !isPackageIgnored(pkg)) {
@@ -252,7 +250,15 @@ class AudioSessionTracker private constructor(private val context: Context) {
             }
         }
 
-        // Register newly discovered sessions
+        // Prune stale dumpsys-discovered sessions that are no longer active
+        val staleIds = dumpsysSessionIds.filter { it !in discoveredSessions.keys }
+        for (staleId in staleIds) {
+            onSessionClosed(staleId)
+        }
+
+        dumpsysSessionIds.clear()
+        dumpsysSessionIds.addAll(discoveredSessions.keys)
+
         for ((sid, pkg) in discoveredSessions) {
             if (!sessionsMap.containsKey(sid)) {
                 onSessionOpened(sid, pkg)
@@ -261,7 +267,9 @@ class AudioSessionTracker private constructor(private val context: Context) {
     }
 
     private fun getAppName(packageName: String): String {
-        if (packageName == "Unknown" || packageName == "Active Playback Stream" || packageName == "Active Player" || packageName == "Player") return packageName
+        if (packageName == "Unknown" || packageName == "Active Playback Stream" || packageName == "Active Player" || packageName == "Player") {
+            return packageName
+        }
         return try {
             val pm = context.packageManager
             val info = pm.getApplicationInfo(packageName, 0)

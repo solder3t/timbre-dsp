@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.timbre.dsp.theme.ThemeRepository
 import com.timbre.dsp.theme.TimbreTheme
 import com.timbre.dsp.ui.main.MainScreen
 
@@ -32,12 +33,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ThemeRepository.init(this)
 
         checkAndRequestNotificationPermission()
         startForegroundServiceIfNeeded()
 
         setContent {
-            val themeSettings by com.timbre.dsp.theme.ThemeRepository.themeSettings.collectAsState()
+            val themeSettings by ThemeRepository.themeSettings.collectAsState()
             TimbreTheme(themeSettings = themeSettings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -64,8 +66,8 @@ class MainActivity : ComponentActivity() {
     private fun startForegroundServiceIfNeeded() {
         try {
             val intent = Intent(this, DSPForegroundService::class.java)
-            startForegroundService(intent)
-        } catch (e: Exception) {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Exception) {
             // Ignored if background start is restricted before permission
         }
     }

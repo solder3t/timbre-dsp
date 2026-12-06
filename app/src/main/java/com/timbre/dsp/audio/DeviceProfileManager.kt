@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import com.timbre.dsp.model.DeviceProfile
 import com.timbre.dsp.model.OutputDeviceType
@@ -45,6 +46,12 @@ class DeviceProfileManager private constructor(private val context: Context) {
         } catch (e: Throwable) {
             Log.e(TAG, "Failed registering audio device callback", e)
         }
+    }
+
+    fun reloadProfiles() {
+        deviceProfiles.clear()
+        loadProfiles()
+        detectCurrentOutputDevice()
     }
 
     private fun loadProfiles() {
@@ -99,23 +106,40 @@ class DeviceProfileManager private constructor(private val context: Context) {
         Log.i(TAG, "Bound preset '$presetId' to device '$deviceName' ($deviceId)")
     }
 
+    fun unbindDevice(deviceId: String) {
+        val removed = deviceProfiles.remove(deviceId)
+        val current = _currentDevice.value
+        if (current?.deviceId == deviceId) {
+            _currentDevice.value = current.copy(presetId = "", isEnabled = false)
+        }
+        if (removed != null) {
+            saveProfiles()
+            Log.i(TAG, "Unbound preset from device '${removed.deviceName}' ($deviceId)")
+        }
+    }
+
     fun detectCurrentOutputDevice() {
         val devices = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: return
         var selectedInfo: AudioDeviceInfo? = null
 
-        // Priority: Bluetooth > USB > Wired > Speaker
-        val priorityOrder = listOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-            AudioDeviceInfo.TYPE_USB_DEVICE,
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        )
+        val priorityOrder = buildList {
+            add(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+                add(AudioDeviceInfo.TYPE_BLE_SPEAKER)
+            }
+            add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+            add(AudioDeviceInfo.TYPE_USB_DEVICE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(AudioDeviceInfo.TYPE_USB_HEADSET)
+            }
+            add(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+            add(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+            add(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        }
 
         for (targetType in priorityOrder) {
-            val match = devices.firstOrNull { it.type == targetType || it.type == 26 || it.type == 27 }
+            val match = devices.firstOrNull { it.type == targetType }
             if (match != null) {
                 selectedInfo = match
                 break
@@ -128,13 +152,12 @@ class DeviceProfileManager private constructor(private val context: Context) {
 
         if (selectedInfo != null) {
             val (devType, name) = resolveDeviceInfo(selectedInfo)
-            // Stable device key by type and name
             val devId = "${devType.name}_${name.trim().replace(" ", "_")}"
             val existing = deviceProfiles[devId] ?: DeviceProfile(
                 deviceId = devId,
                 deviceName = name,
                 deviceType = devType,
-                presetId = "" // Empty preset means no auto-override unless user configured one
+                presetId = ""
             )
             _currentDevice.value = existing
 
@@ -143,7 +166,6 @@ class DeviceProfileManager private constructor(private val context: Context) {
 
             Log.i(TAG, "Active audio output device: $name (${devType.name}) [changed=$deviceChanged]")
 
-            // Only trigger auto-preset if the device has actually changed AND user explicitly bound a preset to it
             if (deviceChanged && existing.isEnabled && existing.presetId.isNotBlank()) {
                 Log.i(TAG, "Auto-switching to bound preset: ${existing.presetId} for device $name")
                 onDeviceProfileChangeListener?.invoke(existing.presetId)
@@ -153,31 +175,34 @@ class DeviceProfileManager private constructor(private val context: Context) {
 
     private fun resolveDeviceInfo(info: AudioDeviceInfo): Pair<OutputDeviceType, String> {
         val rawName = if (info.productName.isNotBlank()) info.productName.toString().trim() else ""
-        val type = when (info.type) {
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, 27 -> OutputDeviceType.BLUETOOTH
-            AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> OutputDeviceType.USB
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> OutputDeviceType.WIRED
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputDeviceType.SPEAKER
+        val isBle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (info.type == AudioDeviceInfo.TYPE_BLE_HEADSET || info.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        val type = when {
+            isBle -> OutputDeviceType.BLUETOOTH
+            info.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || info.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputDeviceType.BLUETOOTH
+            info.type == AudioDeviceInfo.TYPE_USB_DEVICE || info.type == AudioDeviceInfo.TYPE_USB_HEADSET -> OutputDeviceType.USB
+            info.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || info.type == AudioDeviceInfo.TYPE_WIRED_HEADSET -> OutputDeviceType.WIRED
+            info.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputDeviceType.SPEAKER
             else -> OutputDeviceType.OTHER
         }
 
         val name = when (type) {
             OutputDeviceType.SPEAKER -> {
-                if (rawName.isBlank() || rawName.equals(android.os.Build.MODEL, ignoreCase = true) || rawName.equals(android.os.Build.PRODUCT, ignoreCase = true) || rawName.startsWith("SM-", ignoreCase = true)) {
-                    "Built-in Speaker (${android.os.Build.MODEL})"
+                if (rawName.isBlank() || rawName.equals(Build.MODEL, ignoreCase = true) || rawName.equals(Build.PRODUCT, ignoreCase = true) || rawName.startsWith("SM-", ignoreCase = true)) {
+                    "Built-in Speaker (${Build.MODEL})"
                 } else {
                     rawName
                 }
             }
             OutputDeviceType.WIRED -> {
-                if (rawName.isBlank() || rawName.equals(android.os.Build.MODEL, ignoreCase = true) || rawName.startsWith("SM-", ignoreCase = true)) {
+                if (rawName.isBlank() || rawName.equals(Build.MODEL, ignoreCase = true) || rawName.startsWith("SM-", ignoreCase = true)) {
                     "Wired Headphones"
                 } else {
                     rawName
                 }
             }
             OutputDeviceType.USB -> {
-                if (rawName.isBlank() || rawName.equals(android.os.Build.MODEL, ignoreCase = true)) {
+                if (rawName.isBlank() || rawName.equals(Build.MODEL, ignoreCase = true)) {
                     "USB Audio DAC"
                 } else {
                     rawName

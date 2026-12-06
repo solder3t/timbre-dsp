@@ -15,29 +15,27 @@ import androidx.core.content.ContextCompat
 import com.timbre.dsp.model.PermissionStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
-import java.io.BufferedReader
-import java.io.File
-import java.io.InputStreamReader
 
 class PermissionManager(private val context: Context) {
 
     private val _status = MutableStateFlow(PermissionStatus())
     val status: StateFlow<PermissionStatus> = _status.asStateFlow()
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        checkShizukuStatus()
+        refreshStatus()
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        checkShizukuStatus()
+        refreshStatus()
     }
 
     private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -68,6 +66,7 @@ class PermissionManager(private val context: Context) {
 
     fun refreshStatus() {
         scope.launch {
+            val shizukuInstalled = isPackageInstalled(SHIZUKU_PACKAGE)
             val shizukuRunning = isShizukuAvailable()
             val shizukuGranted = if (shizukuRunning) {
                 try {
@@ -76,9 +75,6 @@ class PermissionManager(private val context: Context) {
                     false
                 }
             } else false
-
-            val rootAvailable = checkRootAvailable()
-            val rootGranted = if (rootAvailable) testRootAccess() else false
 
             val dumpGranted = context.checkPermission(
                 Manifest.permission.DUMP,
@@ -103,10 +99,9 @@ class PermissionManager(private val context: Context) {
             ) == PackageManager.PERMISSION_GRANTED
 
             _status.value = PermissionStatus(
+                isShizukuInstalled = shizukuInstalled,
                 isShizukuRunning = shizukuRunning,
                 hasShizukuPermission = shizukuGranted,
-                isRootAvailable = rootAvailable,
-                hasRootPermission = rootGranted,
                 hasDumpPermission = dumpGranted,
                 hasNotificationAccess = notifAccess,
                 isBatteryOptimizationIgnored = batteryIgnored,
@@ -118,18 +113,19 @@ class PermissionManager(private val context: Context) {
 
     fun requestShizukuPermission() {
         try {
+            if (!isShizukuAvailable()) {
+                openShizukuOrStore(context)
+                return
+            }
             if (Shizuku.getVersion() < 11) {
                 Log.w(TAG, "Shizuku version is older than 11")
                 return
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                Log.i(TAG, "Shizuku permission already granted")
                 scope.launch {
                     grantDumpPermissionViaShizuku()
                     refreshStatus()
                 }
-            } else if (Shizuku.shouldShowRequestPermissionRationale()) {
-                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
             } else {
                 Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
             }
@@ -143,14 +139,6 @@ class PermissionManager(private val context: Context) {
             return@withContext false
         }
         try {
-            val permsToGrant = mutableListOf(
-                Manifest.permission.DUMP,
-                Manifest.permission.RECORD_AUDIO
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                permsToGrant.add(Manifest.permission.BLUETOOTH_CONNECT)
-            }
-
             val method = Shizuku::class.java.getDeclaredMethod(
                 "newProcess",
                 Array<String>::class.java,
@@ -159,40 +147,32 @@ class PermissionManager(private val context: Context) {
             )
             method.isAccessible = true
 
-            var allSuccess = true
-            for (perm in permsToGrant) {
-                val cmd = arrayOf("pm", "grant", context.packageName, perm)
-                val process = method.invoke(null, cmd, null, null) as? java.lang.Process
-                val exitCode = process?.waitFor() ?: -1
-                if (exitCode != 0) allSuccess = false
-            }
-            Log.i(TAG, "Granted permissions via Shizuku: allSuccess=$allSuccess")
+            val cmd = arrayOf("pm", "grant", context.packageName, Manifest.permission.DUMP)
+            val process = method.invoke(null, cmd, null, null) as? java.lang.Process
+            val exitCode = process?.waitFor() ?: -1
+            Log.i(TAG, "Granted DUMP via Shizuku: exitCode=$exitCode")
             refreshStatus()
-            allSuccess
+            exitCode == 0
         } catch (e: Throwable) {
-            Log.e(TAG, "Failed to grant permissions via Shizuku", e)
+            Log.e(TAG, "Failed to grant DUMP via Shizuku", e)
             false
         }
     }
 
-    suspend fun grantDumpPermissionViaRoot(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val perms = mutableListOf(
-                Manifest.permission.DUMP,
-                Manifest.permission.RECORD_AUDIO
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+    fun openShizukuOrStore(context: Context) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+        } else {
+            val storeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$SHIZUKU_PACKAGE")).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            val cmd = perms.joinToString(" && ") { "pm grant ${context.packageName} $it" }
-            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val exitCode = process.waitFor()
-            Log.i(TAG, "Granted permissions via Root exitCode=$exitCode")
-            refreshStatus()
-            exitCode == 0
-        } catch (e: Throwable) {
-            Log.e(TAG, "Failed to grant permissions via Root", e)
-            false
+            try {
+                context.startActivity(storeIntent)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not open Shizuku Play Store listing", e)
+            }
         }
     }
 
@@ -200,67 +180,47 @@ class PermissionManager(private val context: Context) {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        context.startActivity(intent)
-    }
-
-    fun requestIgnoreBatteryOptimization(context: Context) {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            data = Uri.parse("package:${context.packageName}")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            Log.w(TAG, "Could not open notification listener settings", e)
+        }
+    }
+
+    /**
+     * Opens system battery optimization settings in a Google Play policy-compliant way
+     * without requesting the restricted REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission.
+     */
+    fun openBatteryOptimizationSettings(context: Context) {
+        val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val batteryListIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        try {
+            context.startActivity(batteryListIntent)
+        } catch (e: Exception) {
+            try {
+                context.startActivity(appDetailsIntent)
+            } catch (ignored: Exception) {
             }
-            context.startActivity(fallback)
+        }
+    }
+
+    private fun isPackageInstalled(packageName: String): Boolean {
+        return try {
+            context.packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
         }
     }
 
     private fun isShizukuAvailable(): Boolean {
         return try {
             Shizuku.pingBinder()
-        } catch (e: Throwable) {
-            false
-        }
-    }
-
-    private fun checkShizukuStatus() {
-        refreshStatus()
-    }
-
-    private fun checkRootAvailable(): Boolean {
-        val paths = arrayOf(
-            "/system/bin/su",
-            "/system/xbin/su",
-            "/sbin/su",
-            "/system/sd/xbin/su",
-            "/vendor/bin/su",
-            "/data/local/xbin/su",
-            "/data/local/bin/su",
-            "/system/bin/.ext/.su"
-        )
-        return paths.any { File(it).exists() } || canExecuteSu()
-    }
-
-    private fun canExecuteSu(): Boolean {
-        return try {
-            val process = Runtime.getRuntime().exec(arrayOf("which", "su"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val line = reader.readLine()
-            process.waitFor() == 0 && !line.isNullOrBlank()
-        } catch (e: Throwable) {
-            false
-        }
-    }
-
-    private fun testRootAccess(): Boolean {
-        return try {
-            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = reader.readLine() ?: ""
-            process.waitFor() == 0 && output.contains("uid=0")
         } catch (e: Throwable) {
             false
         }
@@ -278,6 +238,7 @@ class PermissionManager(private val context: Context) {
 
     companion object {
         private const val TAG = "PermissionManager"
+        private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val SHIZUKU_PERMISSION_REQUEST_CODE = 4201
         const val ADB_DUMP_COMMAND = "adb shell pm grant com.timbre.dsp android.permission.DUMP"
     }
