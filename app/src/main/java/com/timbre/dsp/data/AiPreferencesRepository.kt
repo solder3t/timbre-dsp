@@ -27,13 +27,19 @@ object AiPreferencesRepository {
         } catch (e: Exception) {
             AiProvider.GEMINI
         }
-        val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
+        val storedKey = prefs.getString(KEY_API_KEY, "") ?: ""
+        val decryptedKey = SecureKeyStore.decrypt(storedKey)
+        // Migrate legacy plaintext key seamlessly
+        if (storedKey.isNotBlank() && !storedKey.startsWith("enc_v1:") && decryptedKey.isNotBlank()) {
+            prefs.edit().putString(KEY_API_KEY, SecureKeyStore.encrypt(decryptedKey)).apply()
+        }
+
         val model = prefs.getString(KEY_MODEL, "") ?: ""
         val serverUrl = prefs.getString(KEY_SERVER_URL, "http://localhost:11434") ?: "http://localhost:11434"
 
         return AiPreferences(
             provider = provider,
-            apiKey = apiKey,
+            apiKey = decryptedKey,
             model = if (model.isBlank()) AiClient.getDefaultModel(provider) else model,
             serverUrl = serverUrl
         )
@@ -43,7 +49,7 @@ object AiPreferencesRepository {
         val sp: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         sp.edit()
             .putString(KEY_PROVIDER, prefs.provider.name)
-            .putString(KEY_API_KEY, prefs.apiKey)
+            .putString(KEY_API_KEY, SecureKeyStore.encrypt(prefs.apiKey))
             .putString(KEY_MODEL, prefs.model)
             .putString(KEY_SERVER_URL, prefs.serverUrl)
             .apply()

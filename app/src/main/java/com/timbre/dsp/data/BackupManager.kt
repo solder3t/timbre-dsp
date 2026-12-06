@@ -3,7 +3,13 @@ package com.timbre.dsp.data
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.timbre.dsp.audio.AppProfileManager
+import com.timbre.dsp.audio.DeviceProfileManager
 import com.timbre.dsp.model.DSPSettings
+import com.timbre.dsp.model.EQBand
+import com.timbre.dsp.model.EQMode
+import com.timbre.dsp.model.EQPreset
+import com.timbre.dsp.model.FilterType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -26,51 +32,10 @@ object BackupManager {
             val appProfilesJson = appPrefs.getString("key_app_profiles_json", "[]")
 
             val rootObj = JSONObject().apply {
-                put("timbre_backup_version", 1)
+                put("timbre_backup_version", 2)
                 put("timestamp", System.currentTimeMillis())
+                put("dspSettings", SettingsRepository.toJsonObject(dspSettings))
 
-                // 1. DSP Settings
-                val dspObj = JSONObject().apply {
-                    put("isEnabled", dspSettings.isEnabled)
-                    put("routingMode", dspSettings.routingMode.name)
-                    put("eqMode", dspSettings.eqMode.name)
-                    put("currentPresetId", dspSettings.currentPresetId)
-                    put("preampGain", dspSettings.preampGain.toDouble())
-                    put("autoPreampEnabled", dspSettings.autoPreampEnabled)
-                    put("targetCurve", dspSettings.targetCurve.name)
-
-                    val bandsArray = JSONArray()
-                    for (band in dspSettings.bands) {
-                        val bObj = JSONObject().apply {
-                            put("index", band.index)
-                            put("frequency", band.frequency.toDouble())
-                            put("gain", band.gain.toDouble())
-                            put("q", band.q.toDouble())
-                            put("type", band.type.name)
-                            put("enabled", band.enabled)
-                        }
-                        bandsArray.put(bObj)
-                    }
-                    put("bands", bandsArray)
-
-                    put("bassBoostEnabled", dspSettings.bassBoostEnabled)
-                    put("bassBoostGain", dspSettings.bassBoostGain.toDouble())
-                    put("virtualizerEnabled", dspSettings.virtualizerEnabled)
-                    put("virtualizerStrength", dspSettings.virtualizerStrength.toDouble())
-                    put("crossfeedEnabled", dspSettings.crossfeedEnabled)
-                    put("crossfeedStrength", dspSettings.crossfeedStrength.toDouble())
-                    put("clarityEnabled", dspSettings.clarityEnabled)
-                    put("clarityGain", dspSettings.clarityGain.toDouble())
-                    put("convolutionEnabled", dspSettings.convolutionEnabled)
-                    put("convolutionWetDry", dspSettings.convolutionWetDry.toDouble())
-                    put("activeConvolutionId", dspSettings.activeConvolutionId)
-                    put("limiterEnabled", dspSettings.limiterEnabled)
-                    put("channelBalance", dspSettings.channelBalance.toDouble())
-                    put("isMono", dspSettings.isMono)
-                }
-                put("dspSettings", dspObj)
-
-                // 2. Custom Presets
                 val presetsArray = JSONArray()
                 for (preset in customPresets) {
                     val pObj = JSONObject().apply {
@@ -101,7 +66,6 @@ object BackupManager {
                 }
                 put("customPresets", presetsArray)
 
-                // 3. Device & App Profiles
                 put("deviceProfiles", JSONArray(deviceProfilesJson))
                 put("appProfiles", JSONArray(appProfilesJson))
             }
@@ -110,7 +74,7 @@ object BackupManager {
                 OutputStreamWriter(output).use { writer ->
                     writer.write(rootObj.toString(2))
                 }
-            }
+            } ?: return false
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed exporting backup", e)
@@ -127,20 +91,56 @@ object BackupManager {
             val rootObj = JSONObject(jsonText)
             if (!rootObj.has("timbre_backup_version") && !rootObj.has("dspSettings")) return false
 
-            // 1. Restore Custom Presets
+            // 1. Restore Custom Presets (preserving full band curves, EQ mode, and IDs)
             if (rootObj.has("customPresets")) {
                 val presetsArray = rootObj.getJSONArray("customPresets")
                 for (i in 0 until presetsArray.length()) {
                     val pObj = presetsArray.getJSONObject(i)
-                    val name = pObj.getString("name")
-                    val dsp = SettingsRepository.loadSettings(context).copy(
+                    val id = pObj.optString("id", "custom_${System.currentTimeMillis()}_$i")
+                    val name = pObj.optString("name", "Imported Preset ${i + 1}")
+                    val eqMode = try {
+                        EQMode.valueOf(pObj.optString("eqMode", "GRAPHIC_10"))
+                    } catch (e: Exception) {
+                        EQMode.GRAPHIC_10
+                    }
+
+                    val bands = mutableListOf<EQBand>()
+                    val bandsArr = pObj.optJSONArray("bands")
+                    if (bandsArr != null && bandsArr.length() > 0) {
+                        for (b in 0 until bandsArr.length()) {
+                            val bObj = bandsArr.getJSONObject(b)
+                            bands.add(
+                                EQBand(
+                                    index = bObj.optInt("index", b),
+                                    frequency = bObj.optDouble("frequency", 1000.0).toFloat(),
+                                    gain = bObj.optDouble("gain", 0.0).toFloat(),
+                                    q = bObj.optDouble("q", 1.414).toFloat(),
+                                    type = try {
+                                        FilterType.valueOf(bObj.optString("type", "PEAK"))
+                                    } catch (e: Exception) {
+                                        FilterType.PEAK
+                                    },
+                                    enabled = bObj.optBoolean("enabled", true)
+                                )
+                            )
+                        }
+                    } else {
+                        bands.addAll(DSPSettings.default10Bands())
+                    }
+
+                    val preset = EQPreset(
+                        id = id,
+                        name = name,
+                        eqMode = eqMode,
+                        bands = bands,
                         preampGain = pObj.optDouble("preampGain", 0.0).toFloat(),
                         bassBoostGain = pObj.optDouble("bassBoostGain", 0.0).toFloat(),
                         clarityGain = pObj.optDouble("clarityGain", 0.0).toFloat(),
                         virtualizerStrength = pObj.optDouble("virtualizerStrength", 0.0).toFloat(),
-                        crossfeedStrength = pObj.optDouble("crossfeedStrength", 0.0).toFloat()
+                        crossfeedStrength = pObj.optDouble("crossfeedStrength", 0.0).toFloat(),
+                        isCustom = true
                     )
-                    PresetRepository.saveCustomPreset(name, dsp)
+                    PresetRepository.addCustomPreset(preset, context)
                 }
             }
 
@@ -149,6 +149,7 @@ object BackupManager {
                 val deviceProfilesArray = rootObj.getJSONArray("deviceProfiles")
                 val devicePrefs = context.getSharedPreferences("timbre_device_profiles_prefs", Context.MODE_PRIVATE)
                 devicePrefs.edit().putString("key_device_profiles_json", deviceProfilesArray.toString()).apply()
+                DeviceProfileManager.getInstance(context).reloadProfiles()
             }
 
             // 3. Restore App Profiles
@@ -156,6 +157,7 @@ object BackupManager {
                 val appProfilesArray = rootObj.getJSONArray("appProfiles")
                 val appPrefs = context.getSharedPreferences("timbre_app_profiles_prefs", Context.MODE_PRIVATE)
                 appPrefs.edit().putString("key_app_profiles_json", appProfilesArray.toString()).apply()
+                AppProfileManager.getInstance(context).reloadProfiles()
             }
 
             // 4. Restore DSP Settings

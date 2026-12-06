@@ -298,8 +298,11 @@ object AiClient {
         serverUrl: String,
         model: String
     ): AiResponse {
-        val baseUrl = if (serverUrl.isNotBlank()) serverUrl.trimEnd('/') else "http://localhost:11434"
-        val url = "$baseUrl/api/chat"
+        val rawUrl = if (serverUrl.isNotBlank()) serverUrl.trim().trimEnd('/') else "http://localhost:11434"
+        if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+            return AiResponse(text = "", errorCode = 400, errorMessage = "Invalid Ollama URL scheme. Use http:// or https://")
+        }
+        val url = "$rawUrl/api/chat"
 
         val root = JsonObject().apply {
             addProperty("model", model)

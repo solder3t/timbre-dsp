@@ -1,6 +1,5 @@
 package com.timbre.dsp.data.api
 
-import android.content.Context
 import android.util.Log
 import com.google.gson.JsonParser
 import com.timbre.dsp.BuildConfig
@@ -15,14 +14,16 @@ data class UpdateInfo(
     val latestVersion: String,
     val changelog: String,
     val apkUrl: String?,
-    val releaseUrl: String
+    val releaseUrl: String,
+    val hadError: Boolean = false
 )
 
 object UpdateChecker {
 
     private const val TAG = "UpdateChecker"
     private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/solder3t/timbre-dsp/releases/latest"
-    
+    private const val FALLBACK_RELEASES_URL = "https://github.com/solder3t/timbre-dsp/releases"
+
     val CURRENT_VERSION: String
         get() = BuildConfig.VERSION_NAME
 
@@ -47,7 +48,8 @@ object UpdateChecker {
                         latestVersion = currentVersion,
                         changelog = "",
                         apkUrl = null,
-                        releaseUrl = "https://github.com/solder3t/timbre-dsp/releases"
+                        releaseUrl = FALLBACK_RELEASES_URL,
+                        hadError = true
                     )
                 }
 
@@ -58,7 +60,8 @@ object UpdateChecker {
                         latestVersion = currentVersion,
                         changelog = "",
                         apkUrl = null,
-                        releaseUrl = "https://github.com/solder3t/timbre-dsp/releases"
+                        releaseUrl = FALLBACK_RELEASES_URL,
+                        hadError = true
                     )
                 }
 
@@ -66,38 +69,44 @@ object UpdateChecker {
                 val rawTag = json.get("tag_name")?.asString ?: ""
                 val releaseName = json.get("name")?.asString ?: rawTag
                 val changelog = json.get("body")?.asString ?: "Bug fixes and DSP engine improvements."
-                val htmlUrl = json.get("html_url")?.asString ?: "https://github.com/solder3t/timbre-dsp/releases"
+                val htmlUrl = json.get("html_url")?.asString ?: FALLBACK_RELEASES_URL
 
-                // Extract clean semver from tag like "v1.2.0" or "v1.2.0-3"
                 val latestCleanVersion = rawTag
                     .removePrefix("v")
                     .substringBefore("-")
                     .trim()
 
-                // Find APK asset download URL if available
-                var apkDownloadUrl: String? = null
+                var fallbackApkUrl: String? = null
+                var universalApkUrl: String? = null
                 val assetsArray = json.getAsJsonArray("assets")
                 if (assetsArray != null) {
                     for (assetElem in assetsArray) {
                         val assetObj = assetElem.asJsonObject
                         val name = assetObj.get("name")?.asString ?: ""
                         if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkDownloadUrl = assetObj.get("browser_download_url")?.asString
-                            break
+                            val url = assetObj.get("browser_download_url")?.asString
+                            if (!url.isNullOrBlank()) {
+                                if (fallbackApkUrl == null) fallbackApkUrl = url
+                                if (name.contains("universal", ignoreCase = true) ||
+                                    !name.contains("armeabi") && !name.contains("x86") && !name.contains("arm64")
+                                ) {
+                                    universalApkUrl = url
+                                }
+                            }
                         }
                     }
                 }
 
+                val apkDownloadUrl = universalApkUrl ?: fallbackApkUrl
                 val isNewer = isVersionNewer(latestCleanVersion, currentVersion)
-
-                Log.d(TAG, "Current: $currentVersion, Latest: $latestCleanVersion, isNewer: $isNewer, apkUrl: $apkDownloadUrl")
 
                 return@withContext UpdateInfo(
                     isAvailable = isNewer,
                     latestVersion = latestCleanVersion.ifBlank { releaseName },
                     changelog = changelog,
                     apkUrl = apkDownloadUrl,
-                    releaseUrl = htmlUrl
+                    releaseUrl = htmlUrl,
+                    hadError = false
                 )
             }
         } catch (e: Exception) {
@@ -107,7 +116,8 @@ object UpdateChecker {
                 latestVersion = currentVersion,
                 changelog = "",
                 apkUrl = null,
-                releaseUrl = "https://github.com/solder3t/timbre-dsp/releases"
+                releaseUrl = FALLBACK_RELEASES_URL,
+                hadError = true
             )
         }
     }

@@ -2,12 +2,15 @@ package com.timbre.dsp.data.api
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -22,6 +25,12 @@ data class DownloadProgress(
     val isComplete: Boolean = false,
     val error: String? = null
 )
+
+sealed interface InstallResult {
+    data object Launched : InstallResult
+    data object NeedsInstallPermission : InstallResult
+    data object Failed : InstallResult
+}
 
 object ApkDownloader {
     private const val TAG = "ApkDownloader"
@@ -38,84 +47,106 @@ object ApkDownloader {
         version: String,
         onProgress: (DownloadProgress) -> Unit
     ): File? = withContext(Dispatchers.IO) {
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Remove stale downloaded APKs before fetching a new release
+        updatesDir.listFiles()?.forEach { oldFile ->
+            if (oldFile.isFile) oldFile.delete()
+        }
+
+        val cleanVersion = version.removePrefix("v").removePrefix("V")
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "latest" }
+        val apkFile = File(updatesDir, "Timbre-DSP-v$cleanVersion.apk")
+        val partFile = File(updatesDir, "Timbre-DSP-v$cleanVersion.apk.part")
+
         try {
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", "Timbre-DSP-App")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Download failed with status: ${response.code}")
-                onProgress(DownloadProgress(error = "HTTP Error: ${response.code}"))
-                return@withContext null
-            }
-
-            val body = response.body
-            val totalBytes = body.contentLength()
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val cleanVersion = version.removePrefix("v").removePrefix("V")
-            val apkFile = File(updatesDir, "Timbre-DSP-v$cleanVersion.apk")
-
-            if (apkFile.exists()) {
-                apkFile.delete()
-            }
-
-            body.byteStream().use { inputStream ->
-                FileOutputStream(apkFile).use { outputStream ->
-                    val buffer = ByteArray(8192)
-                    var bytesRead: Long = 0L
-                    var read: Int
-
-                    while (inputStream.read(buffer).also { read = it } != -1) {
-                        outputStream.write(buffer, 0, read)
-                        bytesRead += read
-                        val progress = if (totalBytes > 0) bytesRead.toFloat() / totalBytes else 0f
-                        onProgress(
-                            DownloadProgress(
-                                bytesDownloaded = bytesRead,
-                                totalBytes = totalBytes,
-                                progress = progress
-                            )
-                        )
-                    }
-                    outputStream.flush()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e(TAG, "Download failed with status: ${response.code}")
+                    onProgress(DownloadProgress(error = "HTTP ${response.code}"))
+                    return@withContext null
                 }
-            }
 
-            Log.i(TAG, "APK successfully downloaded to: ${apkFile.absolutePath}")
-            onProgress(
-                DownloadProgress(
-                    bytesDownloaded = totalBytes,
-                    totalBytes = totalBytes,
-                    progress = 1.0f,
-                    isComplete = true
+                val body = response.body
+                val totalBytes = body.contentLength()
+                var bytesRead = 0L
+                var lastEmitTime = 0L
+
+                body.byteStream().use { inputStream ->
+                    FileOutputStream(partFile).use { outputStream ->
+                        val buffer = ByteArray(8192)
+                        var read: Int
+                        while (inputStream.read(buffer).also { read = it } != -1) {
+                            currentCoroutineContext().ensureActive()
+                            outputStream.write(buffer, 0, read)
+                            bytesRead += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitTime >= 80L || bytesRead == totalBytes) {
+                                lastEmitTime = now
+                                val progress = if (totalBytes > 0) bytesRead.toFloat() / totalBytes else 0f
+                                onProgress(
+                                    DownloadProgress(
+                                        bytesDownloaded = bytesRead,
+                                        totalBytes = totalBytes,
+                                        progress = progress.coerceIn(0f, 1f)
+                                    )
+                                )
+                            }
+                        }
+                        outputStream.flush()
+                    }
+                }
+
+                if (!partFile.renameTo(apkFile)) {
+                    partFile.copyTo(apkFile, overwrite = true)
+                    partFile.delete()
+                }
+
+                Log.i(TAG, "APK downloaded to: ${apkFile.absolutePath}")
+                onProgress(
+                    DownloadProgress(
+                        bytesDownloaded = apkFile.length(),
+                        totalBytes = if (totalBytes > 0) totalBytes else apkFile.length(),
+                        progress = 1.0f,
+                        isComplete = true
+                    )
                 )
-            )
-            return@withContext apkFile
+                apkFile
+            }
+        } catch (ce: CancellationException) {
+            partFile.delete()
+            apkFile.delete()
+            throw ce
         } catch (e: Exception) {
+            partFile.delete()
+            apkFile.delete()
             Log.e(TAG, "Exception during APK download", e)
             onProgress(DownloadProgress(error = e.localizedMessage ?: "Download failed"))
-            return@withContext null
+            null
         }
     }
 
-    fun installApk(context: Context, apkFile: File): Boolean {
+    fun installApk(context: Context, apkFile: File): InstallResult {
         return try {
             if (!apkFile.exists()) {
                 Log.e(TAG, "APK file does not exist: ${apkFile.absolutePath}")
-                return false
+                return InstallResult.Failed
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    context.startActivity(settingsIntent)
-                    return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+            ) {
+                val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = "package:${context.packageName}".toUri()
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
+                context.startActivity(settingsIntent)
+                return InstallResult.NeedsInstallPermission
             }
 
             val uri = FileProvider.getUriForFile(
@@ -130,10 +161,10 @@ object ApkDownloader {
             }
 
             context.startActivity(installIntent)
-            true
+            InstallResult.Launched
         } catch (e: Exception) {
             Log.e(TAG, "Failed to launch package installer", e)
-            false
+            InstallResult.Failed
         }
     }
 }
