@@ -22,6 +22,9 @@ class MainScreenTest {
   @Test
   fun mainScreen_rendersDashboard() {
     composeTestRule.onNodeWithText("Equalizer").assertExists()
+    composeTestRule.onNodeWithText("Effects").assertExists()
+    composeTestRule.onNodeWithText("Sessions").assertExists()
+    composeTestRule.onNodeWithText("Settings").assertExists()
     composeTestRule.onNodeWithText("Acoustic Response Curve").assertExists()
   }
 }
