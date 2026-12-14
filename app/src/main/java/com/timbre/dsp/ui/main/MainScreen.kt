@@ -10,8 +10,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +44,6 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -291,80 +290,81 @@ fun MainScreen(
                 TabContent()
             }
 
-            // Floating M3 Expressive Frosted Pill Navigation Bar
-            Surface(
+            // Floating M3 Expressive Frosted Pill Navigation Bar (no shadowElevation to prevent
+            // dark elevation shadow bleeding through the translucent Haze backdrop)
+            val pillShape = RoundedCornerShape(30.dp)
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
+                    .clip(pillShape)
                     .hazeEffect(
                         state = hazeState,
-                        style = HazeMaterials.ultraThin()
-                    ),
-                shape = RoundedCornerShape(30.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                shadowElevation = 8.dp
+                        style = HazeMaterials.thin(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        shape = pillShape
+                    )
             ) {
-                // Box breaks Surface's propagateMinConstraints so ShortNavigationBar gets minWidth = 0
-                // instead of forcing every item to full bar width in EqualWeightContentMeasurePolicy.
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    ShortNavigationBar(
-                        containerColor = Color.Transparent,
-                        contentColor = onSurface,
-                        windowInsets = WindowInsets(0, 0, 0, 0)
-                    ) {
-                        navTabs.forEachIndexed { index, tab ->
-                            val isSelected = selectedTab == index
-                            val scale by animateFloatAsState(
-                                targetValue = if (isSelected) 1.12f else 1.0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "tab_icon_scale"
-                            )
+                ShortNavigationBar(
+                    containerColor = Color.Transparent,
+                    contentColor = onSurface,
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                ) {
+                    navTabs.forEachIndexed { index, tab ->
+                        val isSelected = selectedTab == index
+                        val scale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.12f else 1.0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "tab_icon_scale"
+                        )
 
-                            ShortNavigationBarItem(
-                                selected = isSelected,
-                                onClick = {
-                                    if (selectedTab != index) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                        selectedTab = index
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tab.title,
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .graphicsLayer {
-                                                scaleX = scale
-                                                scaleY = scale
-                                            }
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.title,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = ShortNavigationBarItemDefaults.colors(
-                                    selectedIconColor = onPrimaryContainer,
-                                    selectedTextColorTopIconPosition = primary,
-                                    selectedIndicatorColor = primaryContainer,
-                                    unselectedIconColor = onSurfaceVariant.copy(alpha = 0.78f),
-                                    unselectedTextColor = onSurfaceVariant.copy(alpha = 0.72f)
+                        ShortNavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                if (selectedTab != index) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    selectedTab = index
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.title,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
                                 )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = ShortNavigationBarItemDefaults.colors(
+                                selectedIconColor = onPrimaryContainer,
+                                selectedTextColorTopIconPosition = primary,
+                                selectedIndicatorColor = primaryContainer,
+                                unselectedIconColor = onSurfaceVariant.copy(alpha = 0.78f),
+                                unselectedTextColor = onSurfaceVariant.copy(alpha = 0.72f)
                             )
-                        }
+                        )
                     }
                 }
             }
